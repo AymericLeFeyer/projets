@@ -1,14 +1,15 @@
 // Le modèle, partagé entre le serveur et l'interface.
 
 /** Où en est une tâche ou une story. */
-export const STATUSES = ['a_faire', 'en_cours', 'a_verifier', 'fait'] as const;
+export const STATUSES = ['a_faire', 'en_cours', 'a_verifier', 'a_valider', 'fait'] as const;
 export type Status = (typeof STATUSES)[number];
-export const STATUS_LABEL: Record<Status, string> = { a_faire: 'À faire', en_cours: 'En cours', a_verifier: 'À vérifier', fait: 'Fait' };
+export const STATUS_LABEL: Record<Status, string> = { a_faire: 'À faire', en_cours: 'En cours', a_verifier: 'À vérifier', a_valider: 'À valider', fait: 'Fait' };
 /** Ce que veut dire chaque colonne. */
 export const STATUS_HINT: Record<Status, string> = {
   a_faire: 'Prêt à être pris',
   en_cours: 'Quelqu’un est dessus',
   a_verifier: 'Pas fini : des questions pour Aymeric, ou à vérifier',
+  a_valider: 'Fini par un agent : Aymeric regarde, puis confirme',
   fait: 'Terminé',
 };
 
@@ -47,7 +48,7 @@ export interface Project {
 export interface ProjectSummary extends Project {
   open: number;
   doing: number;
-  /** à vérifier : des questions attendent Aymeric */
+  /** à vérifier ou à valider : ça attend Aymeric */
   check: number;
   done: number;
   stories: number;

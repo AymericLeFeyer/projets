@@ -37,10 +37,11 @@ export function TaskRow({ item, project, story, onOpen }: { item: Item; project?
       <div className="pt-0.5"><StatusBox item={item} onToggle={() => update.mutate({ id: item.id, status: done ? 'a_faire' : 'fait' })} /></div>
       <div className="min-w-0 flex-1">
         <div className={cx('text-sm leading-snug', done ? 'text-muted line-through' : 'text-text')}>{item.title}</div>
-        {(item.dueDate || project || story || item.description || item.status === 'en_cours' || item.status === 'a_verifier') && (
+        {(item.dueDate || project || story || item.description || item.status === 'en_cours' || item.status === 'a_verifier' || item.status === 'a_valider') && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
             {item.status === 'en_cours' && <span className="text-[11px] font-medium text-hud">En cours</span>}
             {item.status === 'a_verifier' && <span className="text-[11px] font-medium text-warn">À vérifier</span>}
+            {item.status === 'a_valider' && <span className="text-[11px] font-medium text-[#a78bfa]">À valider</span>}
             {item.dueDate && <DateChip date={item.dueDate} done={done} />}
             {project && (
               <span className="inline-flex items-center gap-1 text-[11px] text-muted">

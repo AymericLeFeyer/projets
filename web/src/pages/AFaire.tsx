@@ -13,13 +13,14 @@ export function AFaire() {
   const [params, setParams] = useSearchParams();
   if (!tasks || !projects) return <Empty>Chargement…</Empty>;
   const t = today();
-  const todo = tasks.filter((x) => x.status !== 'a_verifier');
+  const todo = tasks.filter((x) => x.status !== 'a_verifier' && x.status !== 'a_valider');
   const byProject = (id: string) => projects.find((p) => p.id === id);
   const byDate = (a: Item, b: Item) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || a.position - b.position;
   const late = todo.filter((x) => x.dueDate && x.dueDate < t).sort(byDate);
   const now = todo.filter((x) => x.dueDate === t || (!x.dueDate && x.status === 'en_cours')).sort(byDate);
   const soon = todo.filter((x) => x.dueDate && x.dueDate > t).sort(byDate);
   const check = tasks.filter((x) => x.status === 'a_verifier');
+  const validate = tasks.filter((x) => x.status === 'a_valider');
   const waiting = tasks.filter((x) => !x.dueDate && x.status === 'a_faire');
   const current = tasks.find((x) => x.id === params.get('t'));
   const open = (id: string | null) => setParams(id ? { t: id } : {}, { replace: true });
@@ -40,6 +41,7 @@ export function AFaire() {
     <div className="flex flex-col gap-5">
       <PageHeader kicker="Projets" title="À faire" right={<SyncChip />} />
       {check.length > 0 && <Panel title="À vérifier : des questions pour toi" accent="var(--warn)">{list(check)}</Panel>}
+      {validate.length > 0 && <Panel title="À valider : fini par un agent, à regarder" accent="#a78bfa">{list(validate)}</Panel>}
       {late.length > 0 && <Panel title="En retard" accent="var(--bad)">{list(late)}</Panel>}
       <Panel title="Aujourd’hui">{now.length ? list(now) : <Empty>Rien de prévu aujourd’hui.</Empty>}</Panel>
       {soon.length > 0 && <Panel title="À venir">{list(soon, true)}</Panel>}

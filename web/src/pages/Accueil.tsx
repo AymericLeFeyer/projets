@@ -44,7 +44,7 @@ function ProjectCard({ p }: { p: ProjectSummary }) {
         <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.color }} />
         <span className="truncate font-display text-base font-semibold text-text group-hover:text-hud">{p.name}</span>
         <span className="ml-auto flex shrink-0 gap-1">
-          {p.check > 0 && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[10px] text-warn">{p.check} à vérifier</span>}
+          {p.check > 0 && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[10px] text-warn">{p.check} pour toi</span>}
           {p.doing > 0 && <span className="rounded-full bg-hud/15 px-2 py-0.5 text-[10px] text-hud">{p.doing} en cours</span>}
         </span>
       </div>

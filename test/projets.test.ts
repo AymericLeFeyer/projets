@@ -172,6 +172,10 @@ test('le statut d’une story suit ses tâches : à vérifier > en cours > toute
   await call('PATCH', `/api/items/${a.id}`, { status: 'fait' });
   const done = (await call('GET', `/api/items/${story.id}`)) as Item;
   assert.equal(done.status, 'fait'); assert.ok(done.doneAt);
+  await call('PATCH', `/api/items/${a.id}`, { status: 'a_valider' });
+  assert.equal(await st(), 'a_valider', 'finie mais une tâche à valider');
+  await call('PATCH', `/api/items/${a.id}`, { status: 'fait' });
+  assert.equal(await st(), 'fait');
   await call('PATCH', `/api/items/${b.id}`, { parentId: null });
   await call('PATCH', `/api/items/${a.id}`, { status: 'a_faire' });
   assert.equal(await st(), 'a_faire', 'rouverte quand une tâche repart');

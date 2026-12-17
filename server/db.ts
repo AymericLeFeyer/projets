@@ -43,7 +43,7 @@ export function listProjects(): ProjectSummary[] {
   const rows = db.prepare(`SELECT p.*,
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'a_faire') AS open,
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'en_cours') AS doing,
-      (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.status = 'a_verifier') AS "check",
+      (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.status IN ('a_verifier', 'a_valider')) AS "check",
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'fait') AS done,
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'story' AND i.status != 'fait') AS stories
     FROM projects p ORDER BY p.archived, p.position, p.name`).all() as unknown as (ProjectRow & { open: number; doing: number; check: number; done: number; stories: number })[];
@@ -126,13 +126,14 @@ const getRow = (id: string) => db.prepare('SELECT * FROM items WHERE id = ?').ge
 
 /**
  * Le statut d'une story suit ses tâches : une à vérifier → à vérifier (c'est ce qui attend Aymeric) ; sinon une en cours →
- * en cours ; toutes faites → faite ; sinon à faire. Une story sans tâche garde le statut qu'on lui donne.
+ * en cours ; toutes finies → à valider s'il en reste une à valider, faite sinon ; sinon à faire. Une story sans tâche garde
+ * le statut qu'on lui donne.
  */
 export function storyStatus(tasks: Status[]): Status | null {
   if (!tasks.length) return null;
   if (tasks.includes('a_verifier')) return 'a_verifier';
   if (tasks.includes('en_cours')) return 'en_cours';
-  if (tasks.every((s) => s === 'fait')) return 'fait';
+  if (tasks.every((s) => s === 'fait' || s === 'a_valider')) return tasks.includes('a_valider') ? 'a_valider' : 'fait';
   return 'a_faire';
 }
 function followTasks(storyId: string): void {
