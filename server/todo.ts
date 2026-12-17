@@ -74,7 +74,7 @@ export async function forget(item: Item): Promise<void> {
 export async function pull(): Promise<void> {
   if (NO_SYNC) return;
   try {
-    const tasks = (await todo<TodoTask[]>('GET', `/api/tasks?external=${encodeURIComponent(PREFIX)}&status=all&limit=500`)) ?? [];
+    const tasks = (await todo<{ tasks: TodoTask[] }>('GET', `/api/tasks?external=${encodeURIComponent(PREFIX)}&status=all&limit=500`))?.tasks ?? [];
     const byItem = new Map(tasks.filter((t) => t.externalId?.startsWith(PREFIX)).map((t) => [t.externalId!.slice(PREFIX.length), t]));
     const now = new Date().toISOString();
     for (const item of listItems({ kind: 'tache' })) {

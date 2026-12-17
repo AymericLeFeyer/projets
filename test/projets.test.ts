@@ -1,4 +1,4 @@
-// La liaison avec Todo, contre un faux Todo : sans date rien ne part, une date envoie la tâche, Todo répond en retour.
+// La liaison avec Todo, contre un faux Todo (mêmes formes de réponse que la vraie API) : sans date rien ne part, une date envoie la tâche, Todo répond en retour.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -18,7 +18,7 @@ const fake = http.createServer((req, res) => {
     const m = /^\/api\/tasks\/([\w-]+)$/.exec(url.pathname);
     if (req.method === 'GET' && url.pathname === '/api/tasks') {
       const prefix = url.searchParams.get('external') ?? '';
-      return send(200, [...tasks.values()].filter((t) => t.externalId?.startsWith(prefix)));
+      return send(200, { tasks: [...tasks.values()].filter((t) => t.externalId?.startsWith(prefix)) });
     }
     if (req.method === 'POST' && url.pathname === '/api/tasks') {
       const existing = [...tasks.values()].find((t) => t.externalId === body.externalId);
