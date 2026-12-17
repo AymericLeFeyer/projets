@@ -61,6 +61,8 @@ export function QuickAdd({ projectId, projects, parentId, allowStory, placeholde
 }) {
   const { create } = useItemActions();
   const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const descRef = useRef<HTMLTextAreaElement>(null);
   const [date, setDate] = useState<string | null>(null);
   const [story, setStory] = useState(false);
   const [target, setTarget] = useState(projectId ?? projects?.[0]?.id ?? '');
@@ -68,8 +70,8 @@ export function QuickAdd({ projectId, projects, parentId, allowStory, placeholde
   const send = () => {
     const t = title.trim();
     if (!t || !target) return;
-    create.mutate({ projectId: target, title: t, kind: story ? 'story' : 'tache', parentId: story ? null : parentId ?? null, dueDate: story ? null : date },
-      { onSuccess: () => { setTitle(''); } });
+    create.mutate({ projectId: target, title: t, description: description.trim(), kind: story ? 'story' : 'tache', parentId: story ? null : parentId ?? null, dueDate: story ? null : date },
+      { onSuccess: () => { setTitle(''); setDescription(''); } });
   };
   return (
     <div className="flex flex-col gap-2">
@@ -81,13 +83,25 @@ export function QuickAdd({ projectId, projects, parentId, allowStory, placeholde
           </select>
         )}
         <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); send(); }
+            // Tab : droit dans la description (sinon le focus irait au bouton)
+            if (e.key === 'Tab' && !e.shiftKey && title.trim()) { e.preventDefault(); descRef.current?.focus(); }
+          }}
           placeholder={placeholder ?? (story ? 'Nouvelle story…' : 'Nouvelle tâche…')}
           className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-panel-2 px-3 text-sm text-text outline-none focus:border-hud/60" />
         <button type="button" className="btn btn-primary h-10 shrink-0" disabled={!title.trim() || create.isPending} onClick={send}>
           <Plus size={14} /> Ajouter
         </button>
       </div>
+      {/* le contexte : apparaît dès qu'on tape un titre (Tab pour y aller, ⌘ + Entrée pour ajouter) */}
+      {(title.trim() || description) && (
+        <textarea ref={descRef} value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={20_000}
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }}
+          placeholder="Description (facultative) : le contexte, ce qu’il faut faire, ce qui compte pour que ce soit fini…"
+          aria-label="Description"
+          className="min-h-20 w-full resize-y rounded-lg border border-line bg-panel-2 p-3 text-sm leading-relaxed text-text outline-none focus:border-hud/60" />
+      )}
       <div className="flex flex-wrap items-center gap-1.5">
         {allowStory && (
           <Chip on={story} onClick={() => setStory((s) => !s)}><Layers size={11} /> Story</Chip>
@@ -96,6 +110,7 @@ export function QuickAdd({ projectId, projects, parentId, allowStory, placeholde
           <Chip key={d.value} on={date === d.value} onClick={() => setDate((x) => (x === d.value ? null : d.value))}><CalendarDays size={11} /> {d.label}</Chip>
         ))}
         {!story && date && <span className="text-[11px] text-muted">→ ira aussi dans Todo</span>}
+        {title.trim() && <span className="ml-auto hidden text-[11px] text-muted sm:inline">Entrée : ajouter · Tab : description · ⌘ + Entrée depuis la description</span>}
       </div>
     </div>
   );
