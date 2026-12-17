@@ -1,6 +1,7 @@
 // Le tableau d'un projet : 5 colonnes (à faire, en cours, à vérifier, à valider, fait).
-// Chaque tâche a sa carte dans la colonne de son statut, avec le rappel de sa story en tête (un clic ouvre la story) :
-// les tâches d'une même story peuvent être à des étapes différentes. Une story n'a sa propre carte que tant qu'elle n'a
+// Chaque tâche a sa carte dans la colonne de son statut : les tâches d'une même story peuvent être à des étapes
+// différentes. Chaque story a sa couleur ; dans une colonne, ses tâches sont regroupées sous un seul rappel de la story
+// (un clic l'ouvre) et reliées par un trait de sa couleur, qu'on retrouve d'une colonne à l'autre. Une story n'a sa propre carte que tant qu'elle n'a
 // pas de tâche. Glisser une carte d'une colonne à l'autre change son statut ; un clic ouvre sa fiche.
 import { useState, type DragEvent, type MouseEvent } from 'react';
 import { Check, CircleHelp, Layers, MessageCircle } from 'lucide-react';
@@ -11,6 +12,8 @@ import { DateChip } from '@/components/items';
 
 const ACCENT: Record<Status, string> = { a_faire: 'var(--muted)', en_cours: 'var(--hud)', a_verifier: 'var(--warn)', a_valider: '#a78bfa', fait: 'var(--good)' };
 const DONE_SHOWN = 12;
+/** La couleur de chaque story, dans l'ordre des stories du projet. */
+const STORY_COLORS = ['#5fd4ff', '#a78bfa', '#f472b6', '#fbbf24', '#34d399', '#fb923c', '#60a5fa', '#f87171'];
 
 /** Une question d'un agent attend une réponse d'Aymeric. */
 export const waitsForMe = (i: Item) => i.status === 'a_verifier' && !!i.comments.length && i.comments.at(-1)!.author !== 'Aymeric';
@@ -22,6 +25,7 @@ export function Board({ items, onOpen }: { items: Item[]; onOpen: (id: string) =
   const stories = items.filter((i) => i.kind === 'story');
   const storyOf = (i: Item) => (i.kind === 'tache' ? stories.find((s) => s.id === i.parentId) : undefined);
   const hasTasks = (s: Item) => items.some((t) => t.parentId === s.id);
+  const colorOf = (s: Item) => STORY_COLORS[[...stories].sort((a, b) => a.position - b.position).findIndex((x) => x.id === s.id) % STORY_COLORS.length]!;
   // une story représentée par ses tâches n'a plus de carte à elle
   const cards = items.filter((i) => i.kind === 'tache' || !hasTasks(i));
 
@@ -49,7 +53,17 @@ export function Board({ items, onOpen }: { items: Item[]; onOpen: (id: string) =
               <span className="text-sm font-semibold text-text">{STATUS_LABEL[s]}</span>
               <span className="num text-xs text-muted">{col.length}</span>
             </header>
-            {shown.map((i) => <Card key={i.id} item={i} story={storyOf(i)} onOpen={onOpen} />)}
+            {groups(shown, storyOf).map((g) => g.story ? (
+              <div key={`${g.story.id}-${g.items[0]!.id}`} className="flex flex-col gap-1.5 rounded-lg p-1.5"
+                style={{ background: `color-mix(in srgb, ${colorOf(g.story)} 7%, transparent)`, boxShadow: `inset 2px 0 0 ${colorOf(g.story)}` }}>
+                <button type="button" onClick={() => onOpen(g.story!.id)} title="Ouvrir la story"
+                  className="flex items-center gap-1.5 self-start px-1 text-[10.5px] font-semibold uppercase tracking-wide hover:underline" style={{ color: colorOf(g.story) }}>
+                  <Layers size={11} className="shrink-0" /> <span className="line-clamp-1">{g.story.title}</span>
+                  {g.items.length > 1 && <span className="num font-normal opacity-70">· {g.items.length}</span>}
+                </button>
+                {g.items.map((i) => <Card key={i.id} item={i} color={colorOf(g.story!)} onOpen={onOpen} />)}
+              </div>
+            ) : g.items.map((i) => <Card key={i.id} item={i} color={i.kind === 'story' ? colorOf(i) : undefined} onOpen={onOpen} />))}
             {!col.length && <p className="px-1 py-3 text-center text-xs text-faint">{STATUS_HINT[s]}</p>}
             {s === 'fait' && col.length > DONE_SHOWN && (
               <button type="button" className="text-xs text-muted hover:text-hud" onClick={() => setAllDone((v) => !v)}>
@@ -63,7 +77,19 @@ export function Board({ items, onOpen }: { items: Item[]; onOpen: (id: string) =
   );
 }
 
-function Card({ item, story, onOpen: openId }: { item: Item; story?: Item; onOpen: (id: string) => void }) {
+/** Les cartes à la suite qui appartiennent à la même story forment un groupe. */
+function groups(list: Item[], storyOf: (i: Item) => Item | undefined): { story?: Item; items: Item[] }[] {
+  const out: { story?: Item; items: Item[] }[] = [];
+  for (const i of list) {
+    const s = storyOf(i);
+    const last = out.at(-1);
+    if (s && last?.story?.id === s.id) last.items.push(i);
+    else out.push({ story: s, items: [i] });
+  }
+  return out;
+}
+
+function Card({ item, color, onOpen: openId }: { item: Item; color?: string; onOpen: (id: string) => void }) {
   const isStory = item.kind === 'story';
   const asking = waitsForMe(item);
   const { update } = useItemActions();
@@ -73,14 +99,8 @@ function Card({ item, story, onOpen: openId }: { item: Item; story?: Item; onOpe
     <div role="button" tabIndex={0} draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', item.id); e.dataTransfer.effectAllowed = 'move'; }}
       onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
       className={cx('flex cursor-pointer flex-col gap-1.5 rounded-lg border bg-panel p-2.5 text-left shadow-sm transition hover:border-hud/50',
-        isStory ? 'border-l-[3px] border-line border-l-hud/70' : 'border-line', asking && 'border-warn/60')}>
-      {isStory && <span className="label inline-flex items-center gap-1 !text-hud/80"><Layers size={10} /> Story</span>}
-      {story && (
-        <button type="button" onClick={(e) => { e.stopPropagation(); openId(story.id); }} title="Ouvrir la story"
-          className="inline-flex max-w-full items-center gap-1 self-start truncate text-[10.5px] font-medium uppercase tracking-wide text-hud/80 hover:text-hud">
-          <Layers size={10} className="shrink-0" /> <span className="truncate">{story.title}</span>
-        </button>
-      )}
+        isStory ? 'border-l-[3px] border-line' : 'border-line', asking && 'border-warn/60')} style={isStory && color ? { borderLeftColor: color } : undefined}>
+      {isStory && <span className="label inline-flex items-center gap-1" style={{ color }}><Layers size={10} /> Story</span>}
       <span className={cx('leading-snug', isStory ? 'font-display text-[15px] font-semibold text-text' : 'text-sm text-text', item.status === 'fait' && 'text-muted line-through')}>{item.title}</span>
       {item.description && <span className="line-clamp-2 text-[11px] text-muted">{item.description}</span>}
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 empty:hidden">
