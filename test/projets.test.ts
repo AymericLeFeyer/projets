@@ -1,0 +1,140 @@
+// La liaison avec Todo, contre un faux Todo : sans date rien ne part, une date envoie la tâche, Todo répond en retour.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { Item, ProjectSummary } from '../shared/types.ts';
+
+interface FakeTask { id: string; title: string; notes: string | null; dueDate: string | null; completedAt: string | null; externalId: string | null; link?: string | null; tags?: string[] }
+const tasks = new Map<string, FakeTask>();
+let n = 0;
+const fake = http.createServer((req, res) => {
+  let raw = '';
+  req.on('data', (c) => { raw += c; });
+  req.on('end', () => {
+    const url = new URL(req.url!, 'http://x');
+    const body = raw ? JSON.parse(raw) as Record<string, unknown> : {};
+    const send = (code: number, data?: unknown) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(data === undefined ? '' : JSON.stringify(data)); };
+    const m = /^\/api\/tasks\/([\w-]+)$/.exec(url.pathname);
+    if (req.method === 'GET' && url.pathname === '/api/tasks') {
+      const prefix = url.searchParams.get('external') ?? '';
+      return send(200, [...tasks.values()].filter((t) => t.externalId?.startsWith(prefix)));
+    }
+    if (req.method === 'POST' && url.pathname === '/api/tasks') {
+      const existing = [...tasks.values()].find((t) => t.externalId === body.externalId);
+      if (existing) return send(200, existing);
+      const t: FakeTask = { id: `t${++n}`, title: body.title as string, notes: (body.notes as string) ?? null, dueDate: (body.dueDate as string) ?? null,
+        completedAt: null, externalId: (body.externalId as string) ?? null, link: body.link as string, tags: body.tags as string[] };
+      tasks.set(t.id, t);
+      return send(201, t);
+    }
+    if (m && req.method === 'PATCH') {
+      const t = tasks.get(m[1]!);
+      if (!t) return send(404, { error: 'absente' });
+      Object.assign(t, { title: body.title ?? t.title, notes: 'notes' in body ? body.notes : t.notes, dueDate: 'dueDate' in body ? body.dueDate : t.dueDate });
+      if ('completed' in body) t.completedAt = body.completed ? new Date().toISOString() : null;
+      return send(200, t);
+    }
+    if (m && req.method === 'DELETE') return send(tasks.delete(m[1]!) ? 204 : 404);
+    send(404, {});
+  });
+});
+
+type Call = (method: string, path: string, body?: Record<string, unknown>) => Promise<unknown>;
+let call: Call;
+let pull: () => Promise<void>;
+
+before(async () => {
+  await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r));
+  process.env.TODO_URL = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+  process.env.PUBLIC_URL = 'https://projets.test';
+  delete process.env.NO_SYNC;
+  const { routes } = await import('../server/http.ts');
+  await import('../server/routes.ts');
+  ({ pull } = await import('../server/todo.ts'));
+  call = async (method, path, body = {}) => {
+    const url = new URL(path, 'http://x');
+    for (const r of routes) {
+      const m = r.method === method && r.re.exec(url.pathname);
+      if (m) return r.handler({ params: { ...m.groups }, body, query: url.searchParams });
+    }
+    throw new Error(`pas de route ${method} ${path}`);
+  };
+});
+after(() => { fake.close(); });
+
+test('au premier démarrage, tous les projets sont là', async () => {
+  const projects = await call('GET', '/api/projects') as ProjectSummary[];
+  assert.ok(projects.length >= 20);
+  for (const id of ['qg-aylabs', 'todo', 'projets', 'aylabs-creator-studio']) assert.ok(projects.some((p) => p.id === id), id);
+});
+
+test('sans date, la tâche reste ici ; avec une date, elle part dans Todo (tag du projet, lien vers sa fiche)', async () => {
+  const idea = await call('POST', '/api/items', { projectId: 'qg-aylabs', title: 'Enlever la bibliothèque', description: 'Salle des serveurs' }) as Item;
+  assert.equal(idea.todoId, null);
+  assert.equal(tasks.size, 0);
+
+  const dated = await call('PATCH', `/api/items/${idea.id}`, { dueDate: '2026-12-18' }) as Item;
+  assert.ok(dated.todoId);
+  const t = tasks.get(dated.todoId!)!;
+  assert.equal(t.title, 'Enlever la bibliothèque');
+  assert.equal(t.notes, 'Salle des serveurs');
+  assert.deepEqual(t.tags, ['QG AyLabs']);
+  assert.equal(t.externalId, `projets:${idea.id}`);
+  assert.equal(t.link, `https://projets.test/p/qg-aylabs?t=${idea.id}`);
+
+  // renommée ici → renommée dans Todo
+  await call('PATCH', `/api/items/${idea.id}`, { title: 'Enlever la bibliothèque du fond' });
+  assert.equal(tasks.get(dated.todoId!)!.title, 'Enlever la bibliothèque du fond');
+
+  // date retirée ici → la jumelle quitte Todo, la tâche reste
+  const undated = await call('PATCH', `/api/items/${idea.id}`, { dueDate: null }) as Item;
+  assert.equal(undated.todoId, null);
+  assert.equal(tasks.size, 0);
+});
+
+test('ce qui se passe dans Todo revient : cochée, décalée, supprimée', async () => {
+  const item = await call('POST', '/api/items', { projectId: 'todo', title: 'Filtre external', dueDate: '2026-12-18' }) as Item;
+  const t = tasks.get(item.todoId!)!;
+  t.completedAt = new Date().toISOString(); t.dueDate = '2026-12-19';
+  await pull();
+  let back = await call('GET', `/api/items/${item.id}`) as Item;
+  assert.equal(back.status, 'fait');
+  assert.equal(back.dueDate, '2026-12-19');
+  assert.ok(back.doneAt);
+
+  t.completedAt = null;
+  await pull();
+  back = await call('GET', `/api/items/${item.id}`) as Item;
+  assert.equal(back.status, 'a_faire');
+
+  tasks.delete(t.id);
+  await pull();
+  back = await call('GET', `/api/items/${item.id}`) as Item;
+  assert.equal(back.todoId, null);
+  assert.equal(back.dueDate, null, 'supprimée de Todo : elle revient ici, sans date');
+});
+
+test('une story ne va jamais dans Todo et regroupe des tâches du même projet', async () => {
+  const story = await call('POST', '/api/items', { projectId: 'qg-aylabs', title: 'Le labo', kind: 'story', dueDate: '2026-12-18' }) as Item;
+  assert.equal(story.dueDate, null);
+  assert.equal(story.todoId, null);
+  const child = await call('POST', '/api/items', { projectId: 'qg-aylabs', title: 'Bulles plus grandes', parentId: story.id }) as Item;
+  assert.equal(child.parentId, story.id);
+  await assert.rejects(call('POST', '/api/items', { projectId: 'todo', title: 'x', parentId: story.id }), /pas dans ce projet/);
+  const open = await call('GET', '/api/items?project=qg-aylabs&status=open') as Item[];
+  assert.ok(open.some((i) => i.id === child.id));
+});
+
+test('Todo injoignable : la tâche est enregistrée quand même, et repart à la synchro suivante', async () => {
+  const url = process.env.TODO_URL;
+  fake.close();
+  const item = await call('POST', '/api/items', { projectId: 'people', title: 'Anniversaire', dueDate: '2026-12-20' }) as Item;
+  assert.equal(item.todoId, null);
+  const sync = await call('GET', '/api/sync') as { ok: boolean };
+  assert.equal(sync.ok, false);
+  await new Promise<void>((r) => fake.listen(Number(new URL(url!).port), '127.0.0.1', r));
+  await pull();
+  const back = await call('GET', `/api/items/${item.id}`) as Item;
+  assert.ok(back.todoId);
+});

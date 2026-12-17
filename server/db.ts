@@ -1,0 +1,104 @@
+// La base SQLite : projets et éléments (tâches et stories). Migrations à la suite, jamais modifiées une fois publiées.
+import crypto from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { DB_FILE } from './config.ts';
+import { SEED } from './seed.ts';
+import type { Item, Kind, Project, ProjectSummary, Status } from '../shared/types.ts';
+
+export const db = new DatabaseSync(DB_FILE);
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+
+const MIGRATIONS = [
+  `CREATE TABLE projects (
+     id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', color TEXT NOT NULL,
+     folder TEXT, repo TEXT, url TEXT, archived INTEGER NOT NULL DEFAULT 0, position REAL NOT NULL, created_at TEXT NOT NULL
+   );
+   CREATE TABLE items (
+     id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+     parent_id TEXT REFERENCES items(id) ON DELETE SET NULL, kind TEXT NOT NULL, title TEXT NOT NULL,
+     description TEXT NOT NULL DEFAULT '', status TEXT NOT NULL, due_date TEXT, todo_id TEXT,
+     position REAL NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, done_at TEXT
+   );
+   CREATE INDEX idx_items_project ON items (project_id, status);`,
+];
+const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
+for (let v = version; v < MIGRATIONS.length; v++) {
+  db.exec('BEGIN');
+  try { db.exec(MIGRATIONS[v]!); db.exec(`PRAGMA user_version = ${v + 1}`); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+// ── projets ──
+interface ProjectRow { id: string; name: string; description: string; color: string; folder: string | null; repo: string | null; url: string | null; archived: number; position: number; created_at: string }
+const toProject = (r: ProjectRow): Project => ({
+  id: r.id, name: r.name, description: r.description, color: r.color, folder: r.folder, repo: r.repo, url: r.url,
+  archived: !!r.archived, position: r.position, createdAt: r.created_at,
+});
+
+export function listProjects(): ProjectSummary[] {
+  const rows = db.prepare(`SELECT p.*,
+      (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'a_faire') AS open,
+      (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'en_cours') AS doing,
+      (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'fait') AS done,
+      (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'story' AND i.status != 'fait') AS stories
+    FROM projects p ORDER BY p.archived, p.position, p.name`).all() as unknown as (ProjectRow & { open: number; doing: number; done: number; stories: number })[];
+  return rows.map((r) => ({ ...toProject(r), open: r.open, doing: r.doing, done: r.done, stories: r.stories }));
+}
+export function getProject(id: string): Project | null {
+  const r = db.prepare('SELECT * FROM projects WHERE id = ?').get(id) as ProjectRow | undefined;
+  return r ? toProject(r) : null;
+}
+export function saveProject(p: Project): Project {
+  db.prepare(`INSERT INTO projects (id, name, description, color, folder, repo, url, archived, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, color = excluded.color, folder = excluded.folder,
+      repo = excluded.repo, url = excluded.url, archived = excluded.archived, position = excluded.position`)
+    .run(p.id, p.name, p.description, p.color, p.folder, p.repo, p.url, p.archived ? 1 : 0, p.position, p.createdAt);
+  return getProject(p.id)!;
+}
+export const nextProjectPosition = (): number =>
+  ((db.prepare('SELECT MAX(position) AS m FROM projects').get() as { m: number | null }).m ?? 0) + 1024;
+
+// ── éléments ──
+interface ItemRow { id: string; project_id: string; parent_id: string | null; kind: string; title: string; description: string; status: string; due_date: string | null; todo_id: string | null; position: number; created_at: string; updated_at: string; done_at: string | null }
+const toItem = (r: ItemRow): Item => ({
+  id: r.id, projectId: r.project_id, parentId: r.parent_id, kind: r.kind as Kind, title: r.title, description: r.description,
+  status: r.status as Status, dueDate: r.due_date, todoId: r.todo_id, position: r.position, createdAt: r.created_at, updatedAt: r.updated_at, doneAt: r.done_at,
+});
+
+export interface ItemFilter { project?: string; status?: 'open' | 'done' | 'all'; kind?: Kind; dated?: boolean }
+export function listItems(f: ItemFilter = {}): Item[] {
+  const where: string[] = []; const params: (string | number)[] = [];
+  if (f.project) { where.push('project_id = ?'); params.push(f.project); }
+  if (f.status === 'open') where.push("status != 'fait'");
+  if (f.status === 'done') where.push("status = 'fait'");
+  if (f.kind) { where.push('kind = ?'); params.push(f.kind); }
+  if (f.dated) where.push('due_date IS NOT NULL');
+  const rows = db.prepare(`SELECT * FROM items ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+    ORDER BY kind = 'tache', position, created_at`).all(...params) as unknown as ItemRow[];
+  return rows.map(toItem);
+}
+export function getItem(id: string): Item | null {
+  const r = db.prepare('SELECT * FROM items WHERE id = ?').get(id) as ItemRow | undefined;
+  return r ? toItem(r) : null;
+}
+export function saveItem(i: Item): Item {
+  db.prepare(`INSERT INTO items (id, project_id, parent_id, kind, title, description, status, due_date, todo_id, position, created_at, updated_at, done_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, parent_id = excluded.parent_id, kind = excluded.kind, title = excluded.title,
+      description = excluded.description, status = excluded.status, due_date = excluded.due_date, todo_id = excluded.todo_id,
+      position = excluded.position, updated_at = excluded.updated_at, done_at = excluded.done_at`)
+    .run(i.id, i.projectId, i.parentId, i.kind, i.title, i.description, i.status, i.dueDate, i.todoId, i.position, i.createdAt, i.updatedAt, i.doneAt);
+  return getItem(i.id)!;
+}
+export function deleteItem(id: string): void {
+  db.prepare('DELETE FROM items WHERE id = ?').run(id);
+}
+export const nextItemPosition = (projectId: string): number =>
+  ((db.prepare('SELECT MAX(position) AS m FROM items WHERE project_id = ?').get(projectId) as { m: number | null }).m ?? 0) + 1024;
+
+export const newId = (): string => crypto.randomUUID();
+
+// premier démarrage : tous les projets d'Aymeric
+if (!(db.prepare('SELECT COUNT(*) AS n FROM projects').get() as { n: number }).n) {
+  const now = new Date().toISOString();
+  SEED.forEach((p, i) => saveProject({ ...p, archived: false, position: (i + 1) * 1024, createdAt: now }));
+}

@@ -1,0 +1,19 @@
+# CLAUDE.md — Projets
+
+Gestionnaire de projets simple (pas une usine à gaz) : projets → stories → tâches. Node 24 TypeScript (type stripping), `node:http`, `node:sqlite`, zod ; interface React 19 + Vite + Tailwind 4 + Vibe Design (même base que `~/Git/qg-aylabs`).
+
+## Modèle (`shared/types.ts`)
+- `Project` : id = slug, nom, description, couleur, dossier (`~/Git/…`), dépôt, url, archivé. Préremplis par `server/seed.ts` au premier démarrage seulement.
+- `Item` : `kind` `tache` | `story`, `parentId` (story du même projet), titre, description, `status` `a_faire` | `en_cours` | `fait`, `dueDate`, `todoId`.
+
+## Liaison Todo (`server/todo.ts`) — règle centrale
+- Sans date : la tâche reste ici. Avec une date : elle existe aussi dans Todo (`externalId` `projets:<id>`, tag = nom du projet, `link` vers `/p/<projet>?t=<id>`). Les stories ne vont jamais dans Todo.
+- Modif ici → `push` (création / PATCH ; date retirée → la jumelle est supprimée de Todo, sauf si déjà cochée).
+- Todo → ici : `pull` toutes les 60 s et à l'ouverture des pages (au plus toutes les 10 s) : cochée/rouverte, date, titre, notes ; supprimée dans Todo → revient ici sans date. Todo injoignable : on enregistre quand même, ça repart à la synchro suivante.
+- Todo a été étendu pour ça : champ `link`, filtre `?external=<préfixe>` (`~/Git/todo`, migration 003).
+
+## API
+`GET/POST /api/projects`, `GET/PATCH /api/projects/:id`, `GET /api/items?project=&status=open|done|all&kind=`, `GET/PATCH/DELETE /api/items/:id`, `POST /api/items`, `GET/POST /api/sync`. Pas d'auth : Pangolin (projets.lefeyer.fr) ou réseau local.
+
+## Déploiement
+Commit sur main puis `~/.claude/bin/ship ~/Git/projets` (pipeline Release → stack Dockhand `projets`, port 3290). Tests : `npm test` (faux Todo), `npm run typecheck`.

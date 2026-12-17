@@ -1,0 +1,70 @@
+// Le modèle, partagé entre le serveur et l'interface.
+
+/** Où en est une tâche ou une story. */
+export const STATUSES = ['a_faire', 'en_cours', 'fait'] as const;
+export type Status = (typeof STATUSES)[number];
+export const STATUS_LABEL: Record<Status, string> = { a_faire: 'À faire', en_cours: 'En cours', fait: 'Fait' };
+
+/** Une tâche (ce qu'on dépile) ou une story (un gros morceau qui regroupe des tâches, jamais envoyé dans Todo). */
+export type Kind = 'tache' | 'story';
+
+export interface Project {
+  /** slug : « qg-aylabs », « todo »… */
+  id: string;
+  name: string;
+  description: string;
+  /** couleur du projet (pastille, tag dans Todo) */
+  color: string;
+  /** dossier sur le Mac (~/Git/…), là où un agent travaille */
+  folder: string | null;
+  /** dépôt GitHub « propriétaire/nom » */
+  repo: string | null;
+  /** adresse de l'appli en ligne */
+  url: string | null;
+  archived: boolean;
+  position: number;
+  createdAt: string;
+}
+
+/** Un projet avec ses compteurs, pour les listes. */
+export interface ProjectSummary extends Project {
+  open: number;
+  doing: number;
+  done: number;
+  stories: number;
+}
+
+export interface Item {
+  id: string;
+  projectId: string;
+  /** la story qui la regroupe (tâches seulement) */
+  parentId: string | null;
+  kind: Kind;
+  title: string;
+  description: string;
+  status: Status;
+  /** YYYY-MM-DD ; posée = la tâche vit aussi dans Todo */
+  dueDate: string | null;
+  /** la tâche jumelle dans Todo */
+  todoId: string | null;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+  doneAt: string | null;
+}
+
+/** L'état de la liaison avec Todo. */
+export interface SyncState {
+  ok: boolean;
+  at: string | null;
+  error: string | null;
+}
+
+/** Aujourd'hui, en YYYY-MM-DD (fuseau de la machine, Europe/Paris en prod). */
+export function today(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+export function addDaysTo(date: string, n: number): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  return today(new Date(y, m - 1, d + n));
+}

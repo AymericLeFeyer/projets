@@ -1,0 +1,85 @@
+// Tous les projets, et la saisie rapide d'une idée dans n'importe lequel.
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { Archive, FolderPlus, Layers } from 'lucide-react';
+import { Empty, PageHeader, Panel } from 'vibe-design';
+import type { ProjectSummary } from '@shared/types';
+import { useProjectActions, useProjects } from '@/lib/queries';
+import { QuickAdd } from '@/components/items';
+import { SyncChip } from '@/components/SyncChip';
+
+export function Accueil() {
+  const { data: projects } = useProjects();
+  const [showArchived, setShowArchived] = useState(false);
+  if (!projects) return <Empty>Chargement…</Empty>;
+  const live = projects.filter((p) => !p.archived), archived = projects.filter((p) => p.archived);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader kicker="Projets" title="Tous les projets" right={<SyncChip />} />
+      <Panel title="Une idée, une tâche">
+        <QuickAdd projects={live} allowStory placeholder="Ex. : la bibliothèque de la salle des serveurs, à enlever" />
+      </Panel>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {live.map((p) => <ProjectCard key={p.id} p={p} />)}
+        <NewProject />
+      </div>
+
+      {archived.length > 0 && (
+        <div>
+          <button type="button" className="btn" onClick={() => setShowArchived((s) => !s)}><Archive size={13} /> Archivés ({archived.length})</button>
+          {showArchived && <div className="mt-3 grid gap-3 opacity-70 sm:grid-cols-2 xl:grid-cols-3">{archived.map((p) => <ProjectCard key={p.id} p={p} />)}</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProjectCard({ p }: { p: ProjectSummary }) {
+  const total = p.open + p.doing + p.done;
+  return (
+    <Link to={`/p/${p.id}`} className="panel group flex flex-col gap-2 p-4 transition hover:border-hud/50">
+      <div className="flex items-center gap-2">
+        <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.color }} />
+        <span className="truncate font-display text-base font-semibold text-text group-hover:text-hud">{p.name}</span>
+        {p.doing > 0 && <span className="ml-auto shrink-0 rounded-full bg-hud/15 px-2 py-0.5 text-[10px] text-hud">{p.doing} en cours</span>}
+      </div>
+      <p className="line-clamp-2 min-h-9 text-xs text-muted">{p.description}</p>
+      <div className="flex items-center gap-3 text-[11px] text-muted">
+        <span><b className="num text-text">{p.open + p.doing}</b> à faire</span>
+        {p.stories > 0 && <span className="inline-flex items-center gap-1"><Layers size={11} /> {p.stories}</span>}
+        {total > 0 && (
+          <span className="ml-auto h-1 w-20 overflow-hidden rounded-full bg-line">
+            <span className="block h-full rounded-full" style={{ width: `${(p.done / total) * 100}%`, background: p.color }} />
+          </span>
+        )}
+      </div>
+    </Link>
+  );
+}
+
+function NewProject() {
+  const { create } = useProjectActions();
+  const [name, setName] = useState('');
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)}
+        className="flex min-h-28 items-center justify-center gap-2 rounded-xl border border-dashed border-line text-sm text-muted transition hover:border-hud/50 hover:text-hud">
+        <FolderPlus size={16} /> Nouveau projet
+      </button>
+    );
+  }
+  return (
+    <form className="panel flex flex-col gap-2 p-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate({ name: name.trim() }, { onSuccess: () => { setName(''); setOpen(false); } }); }}>
+      <span className="label">Nouveau projet</span>
+      <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Nom du projet"
+        className="h-10 rounded-lg border border-line bg-panel-2 px-3 text-sm text-text outline-none focus:border-hud/60" />
+      <div className="flex gap-2">
+        <button type="submit" className="btn btn-primary" disabled={!name.trim()}>Créer</button>
+        <button type="button" className="btn" onClick={() => setOpen(false)}>Annuler</button>
+      </div>
+    </form>
+  );
+}

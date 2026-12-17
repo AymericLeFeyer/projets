@@ -1,0 +1,118 @@
+// L'API : projets, tâches et stories, état de la liaison avec Todo.
+// Les agents du QG s'en servent aussi : lister les tâches ouvertes d'un projet, en ajouter, les passer « en cours » / « fait ».
+import { z } from 'zod';
+import { route, fields, parse, notFound, bad } from './http.ts';
+import {
+  deleteItem, getItem, getProject, listItems, listProjects, newId, nextItemPosition, nextProjectPosition, saveItem, saveProject,
+} from './db.ts';
+import { forget, pullSoon, push, state } from './todo.ts';
+import { STATUSES, type Item, type Project } from '../shared/types.ts';
+
+const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ').nullable();
+const TEXT = (max: number) => z.string().trim().max(max);
+const URL_ = z.union([z.url({ protocol: /^https?$/ }).max(300), z.literal('').transform(() => null), z.null()]);
+
+const PROJECT = {
+  name: TEXT(80).min(1, 'Donne un nom au projet'),
+  description: TEXT(2000).default(''),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i, 'Couleur attendue en #rrggbb').default('#5fd4ff'),
+  folder: TEXT(200).nullable().default(null),
+  repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/, 'Dépôt attendu en propriétaire/nom').nullable().default(null),
+  url: URL_.default(null),
+  archived: z.boolean().default(false),
+};
+const ITEM = {
+  projectId: z.string().min(1).max(80),
+  title: TEXT(300).min(1, 'Donne un titre'),
+  description: TEXT(20_000).default(''),
+  kind: z.enum(['tache', 'story']).default('tache'),
+  parentId: z.string().max(80).nullable().default(null),
+  status: z.enum(STATUSES).default('a_faire'),
+  dueDate: DATE.default(null),
+  position: z.number().finite().optional(),
+};
+
+const slugify = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'projet';
+
+function checkParent(item: Pick<Item, 'projectId' | 'parentId' | 'kind' | 'id'>) {
+  if (!item.parentId) return;
+  const parent = getItem(item.parentId);
+  if (!parent || parent.kind !== 'story' || parent.projectId !== item.projectId) throw bad('La story choisie n’est pas dans ce projet');
+  if (item.kind === 'story') throw bad('Une story ne se range pas dans une autre');
+  if (parent.id === item.id) throw bad('Une tâche ne se range pas en elle-même');
+}
+
+// ── projets ──
+route('GET', '/api/projects', async () => { await pullSoon(); return listProjects(); });
+
+route('POST', '/api/projects', ({ body }) => {
+  const f = fields(PROJECT, body);
+  let id = slugify(f.name!), n = 2;
+  while (getProject(id)) id = `${slugify(f.name!)}-${n++}`;
+  return saveProject({ id, ...(f as Omit<Project, 'id' | 'position' | 'createdAt'>), position: nextProjectPosition(), createdAt: new Date().toISOString() });
+});
+
+route('GET', '/api/projects/:id', async ({ params }) => {
+  const project = getProject(params.id!);
+  if (!project) throw notFound();
+  await pullSoon();
+  return { project, items: listItems({ project: project.id }) };
+});
+
+route('PATCH', '/api/projects/:id', ({ params, body }) => {
+  const project = getProject(params.id!);
+  if (!project) throw notFound();
+  return saveProject({ ...project, ...fields(PROJECT, body, true) } as Project);
+});
+
+// ── tâches et stories ──
+/** `?project=qg-aylabs&status=open|done|all&kind=tache|story` : ce que les agents lisent. */
+route('GET', '/api/items', async ({ query }) => {
+  await pullSoon();
+  const status = parse(z.enum(['open', 'done', 'all']).default('open'), query.get('status') ?? undefined, 'status');
+  const kind = parse(z.enum(['tache', 'story']).optional(), query.get('kind') ?? undefined, 'kind');
+  const project = query.get('project') ?? undefined;
+  if (project && !getProject(project)) throw notFound();
+  return listItems({ project, status, kind });
+});
+
+route('GET', '/api/items/:id', ({ params }) => getItem(params.id!) ?? (() => { throw notFound(); })());
+
+route('POST', '/api/items', async ({ body }) => {
+  const f = fields(ITEM, body);
+  if (!getProject(f.projectId!)) throw bad('Projet inconnu');
+  const now = new Date().toISOString();
+  const item: Item = {
+    id: newId(), projectId: f.projectId!, parentId: f.parentId ?? null, kind: f.kind!, title: f.title!, description: f.description!,
+    status: f.status!, dueDate: f.kind === 'story' ? null : f.dueDate ?? null, todoId: null,
+    position: f.position ?? nextItemPosition(f.projectId!), createdAt: now, updatedAt: now, doneAt: f.status === 'fait' ? now : null,
+  };
+  checkParent(item);
+  return push(saveItem(item));
+});
+
+route('PATCH', '/api/items/:id', async ({ params, body }) => {
+  const cur = getItem(params.id!);
+  if (!cur) throw notFound();
+  const f = fields(ITEM, body, true);
+  if (f.projectId && !getProject(f.projectId)) throw bad('Projet inconnu');
+  const now = new Date().toISOString();
+  const next: Item = { ...cur, ...f, updatedAt: now } as Item;
+  if (f.projectId && f.projectId !== cur.projectId && !('parentId' in body)) next.parentId = null;
+  if (next.kind === 'story') next.dueDate = null;
+  next.doneAt = next.status === 'fait' ? (cur.doneAt ?? now) : null;
+  checkParent(next);
+  return push(saveItem(next));
+});
+
+route('DELETE', '/api/items/:id', async ({ params }) => {
+  const cur = getItem(params.id!);
+  if (!cur) throw notFound();
+  await forget(cur);
+  deleteItem(cur.id);
+  return { ok: true };
+});
+
+// ── liaison avec Todo ──
+route('GET', '/api/sync', () => state);
+route('POST', '/api/sync', async () => { await pullSoon(true); return state; });
