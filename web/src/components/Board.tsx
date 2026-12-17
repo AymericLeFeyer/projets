@@ -28,7 +28,7 @@ export function Board({ items, onOpen }: { items: Item[]; onOpen: (id: string) =
   };
 
   return (
-    <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-4">
+    <div className="-mx-1 grid grid-cols-[repeat(4,minmax(15rem,1fr))] items-start gap-3 overflow-x-auto px-1 pb-2">
       {STATUSES.map((s) => {
         const col = items.filter((i) => i.status === s).sort(s === 'fait'
           ? (a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? '')
