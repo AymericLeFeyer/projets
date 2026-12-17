@@ -1,7 +1,8 @@
 // Le tableau d'un projet : 4 colonnes (à faire, en cours, à vérifier, fait), stories et tâches mêlées.
 // Glisser une carte d'une colonne à l'autre change son statut ; un clic ouvre sa fiche.
+// Une tâche rangée dans une story n'a pas sa propre carte : elle est listée dans celle de sa story.
 import { useState, type DragEvent } from 'react';
-import { CircleHelp, Layers, MessageCircle } from 'lucide-react';
+import { Check, CircleDot, CircleHelp, Layers, MessageCircle } from 'lucide-react';
 import { cx } from 'vibe-design';
 import { STATUSES, STATUS_HINT, STATUS_LABEL, type Item, type Status } from '@shared/types';
 import { useItemActions } from '@/lib/queries';
@@ -30,7 +31,8 @@ export function Board({ items, onOpen }: { items: Item[]; onOpen: (id: string) =
   return (
     <div className="-mx-1 grid grid-cols-[repeat(4,minmax(15rem,1fr))] items-start gap-3 overflow-x-auto px-1 pb-2">
       {STATUSES.map((s) => {
-        const col = items.filter((i) => i.status === s).sort(s === 'fait'
+        const inStory = (i: Item) => i.kind === 'tache' && stories.some((x) => x.id === i.parentId);
+        const col = items.filter((i) => i.status === s && !inStory(i)).sort(s === 'fait'
           ? (a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? '')
           : (a, b) => (a.kind === 'story' ? 0 : 1) - (b.kind === 'story' ? 0 : 1) || a.position - b.position);
         const shown = s === 'fait' && !allDone ? col.slice(0, DONE_SHOWN) : col;
@@ -42,7 +44,7 @@ export function Board({ items, onOpen }: { items: Item[]; onOpen: (id: string) =
               <span className="text-sm font-semibold text-text">{STATUS_LABEL[s]}</span>
               <span className="num text-xs text-muted">{col.length}</span>
             </header>
-            {shown.map((i) => <Card key={i.id} item={i} story={stories.find((x) => x.id === i.parentId)} tasks={i.kind === 'story' ? items.filter((t) => t.parentId === i.id) : []} onOpen={() => onOpen(i.id)} />)}
+            {shown.map((i) => <Card key={i.id} item={i} tasks={i.kind === 'story' ? items.filter((t) => t.parentId === i.id).sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || a.position - b.position) : []} onOpen={onOpen} />)}
             {!col.length && <p className="px-1 py-3 text-center text-xs text-faint">{STATUS_HINT[s]}</p>}
             {s === 'fait' && col.length > DONE_SHOWN && (
               <button type="button" className="text-xs text-muted hover:text-hud" onClick={() => setAllDone((v) => !v)}>
@@ -56,10 +58,11 @@ export function Board({ items, onOpen }: { items: Item[]; onOpen: (id: string) =
   );
 }
 
-function Card({ item, story, tasks, onOpen }: { item: Item; story?: Item; tasks: Item[]; onOpen: () => void }) {
+function Card({ item, tasks, onOpen: openId }: { item: Item; tasks: Item[]; onOpen: (id: string) => void }) {
   const isStory = item.kind === 'story';
   const done = tasks.filter((t) => t.status === 'fait').length;
-  const asking = waitsForMe(item);
+  const asking = waitsForMe(item) || tasks.some(waitsForMe);
+  const onOpen = () => openId(item.id);
   return (
     <div role="button" tabIndex={0} draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', item.id); e.dataTransfer.effectAllowed = 'move'; }}
       onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
@@ -70,7 +73,6 @@ function Card({ item, story, tasks, onOpen }: { item: Item; story?: Item; tasks:
       {item.description && !isStory && <span className="line-clamp-2 text-[11px] text-muted">{item.description}</span>}
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 empty:hidden">
         {asking && <span className="inline-flex items-center gap-1 rounded-full bg-warn/15 px-1.5 py-0.5 text-[10px] font-medium text-warn"><CircleHelp size={10} /> Question pour toi</span>}
-        {story && <span className="inline-flex max-w-full items-center gap-1 truncate text-[11px] text-muted"><Layers size={10} /> {story.title}</span>}
         {item.dueDate && <DateChip date={item.dueDate} done={item.status === 'fait'} />}
         {item.comments.length > 0 && <span className="inline-flex items-center gap-1 text-[11px] text-muted"><MessageCircle size={10} /> {item.comments.length}</span>}
         {isStory && tasks.length > 0 && (
@@ -80,6 +82,30 @@ function Card({ item, story, tasks, onOpen }: { item: Item; story?: Item; tasks:
           </span>
         )}
       </div>
+      {tasks.length > 0 && (
+        <ul className="-mx-1 flex flex-col border-t border-line/70 pt-1">
+          {tasks.map((t) => (
+            <li key={t.id}>
+              <button type="button" onClick={(e) => { e.stopPropagation(); openId(t.id); }}
+                className="flex w-full items-start gap-1.5 rounded-md px-1 py-1 text-left text-[13px] leading-snug hover:bg-panel-2">
+                <TaskMark status={t.status} />
+                <span className={cx('min-w-0 flex-1', t.status === 'fait' ? 'text-muted line-through' : 'text-text')}>{t.title}</span>
+                {waitsForMe(t) && <CircleHelp size={12} className="mt-0.5 shrink-0 text-warn" aria-label="Question pour toi" />}
+                {t.dueDate && t.status !== 'fait' && <DateChip date={t.dueDate} />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
+}
+
+/** Le statut d'une tâche dans sa story, en petit. */
+function TaskMark({ status }: { status: Item['status'] }) {
+  const c = 'mt-0.5 size-3.5 shrink-0';
+  if (status === 'fait') return <Check className={cx(c, 'text-good')} strokeWidth={3} aria-label="Fait" />;
+  if (status === 'en_cours') return <CircleDot className={cx(c, 'text-hud')} aria-label="En cours" />;
+  if (status === 'a_verifier') return <CircleHelp className={cx(c, 'text-warn')} aria-label="À vérifier" />;
+  return <span className={cx(c, 'rounded-[4px] border border-muted/60')} aria-label="À faire" />;
 }
