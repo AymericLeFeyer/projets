@@ -1,33 +1,25 @@
-// Un projet : ses stories (avec leurs tâches), ses tâches en vrac, et ce qui est fait.
+// Un projet : la saisie rapide, puis le tableau en 4 colonnes (à faire, en cours, à vérifier, fait), stories et tâches mêlées.
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { ArrowLeft, ChevronDown, ChevronRight, ExternalLink, FolderGit2, GitBranch, Layers, Pencil } from 'lucide-react';
+import { ArrowLeft, ExternalLink, FolderGit2, GitBranch, Pencil } from 'lucide-react';
 import { Empty, Notice, PageHeader, Panel, cx } from 'vibe-design';
-import type { Item, Project } from '@shared/types';
+import type { Project } from '@shared/types';
 import { useProject, useProjectActions } from '@/lib/queries';
-import { ItemSheet, QuickAdd, StatusBox, TaskRow } from '@/components/items';
-import { useItemActions } from '@/lib/queries';
-
-/** Les tâches ouvertes d'abord (en cours en tête), par position. */
-const order = (a: Item, b: Item) => (a.status === 'en_cours' ? 0 : 1) - (b.status === 'en_cours' ? 0 : 1) || a.position - b.position;
+import { ItemSheet, QuickAdd } from '@/components/items';
+import { Board } from '@/components/Board';
 
 export function Projet() {
   const { id = '' } = useParams();
   const { data, error } = useProject(id);
   const [params, setParams] = useSearchParams();
   const [editing, setEditing] = useState(false);
-  const [showDone, setShowDone] = useState(false);
   const openId = params.get('t');
   const open = (itemId: string | null) => setParams(itemId ? { t: itemId } : {}, { replace: true });
 
   if (error) return <Notice tone="warn">Projet introuvable. <Link to="/" className="underline">Retour aux projets</Link></Notice>;
   if (!data) return <Empty>Chargement…</Empty>;
   const { project, items } = data;
-  const stories = items.filter((i) => i.kind === 'story');
-  const tasks = items.filter((i) => i.kind === 'tache');
-  const openStories = stories.filter((s) => s.status !== 'fait').sort(order);
-  const loose = tasks.filter((t) => t.status !== 'fait' && !openStories.some((s) => s.id === t.parentId)).sort(order);
-  const done = items.filter((i) => i.status === 'fait').sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? ''));
+  const openStories = items.filter((i) => i.kind === 'story' && i.status !== 'fait');
   const current = items.find((i) => i.id === openId);
 
   return (
@@ -39,53 +31,11 @@ export function Projet() {
 
       <Panel><QuickAdd projectId={project.id} allowStory /></Panel>
 
-      {openStories.map((s) => (
-        <StoryPanel key={s.id} story={s} tasks={tasks.filter((t) => t.parentId === s.id && t.status !== 'fait').sort(order)}
-          doneCount={tasks.filter((t) => t.parentId === s.id && t.status === 'fait').length} onOpen={open} />
-      ))}
+      <Board items={items} onOpen={open} />
 
-      <Panel title={openStories.length ? 'Autres tâches' : 'Tâches'}>
-        {loose.length ? <div className="-mx-2 flex flex-col">{loose.map((t) => <TaskRow key={t.id} item={t} onOpen={() => open(t.id)} />)}</div>
-          : <Empty>Rien à faire ici. Note la prochaine idée au-dessus.</Empty>}
-      </Panel>
-
-      {done.length > 0 && (
-        <div>
-          <button type="button" className="inline-flex items-center gap-1 text-xs text-muted hover:text-text" onClick={() => setShowDone((s) => !s)}>
-            {showDone ? <ChevronDown size={14} /> : <ChevronRight size={14} />} Fait ({done.length})
-          </button>
-          {showDone && <div className="mt-2 flex flex-col">{done.map((t) => <TaskRow key={t.id} item={t} story={stories.find((s) => s.id === t.parentId)} onOpen={() => open(t.id)} />)}</div>}
-        </div>
-      )}
-
-      {current && <ItemSheet item={current} stories={openStories.filter((s) => s.id !== current.id)} onClose={() => open(null)} />}
+      {current && <ItemSheet item={current} stories={openStories.filter((s) => s.id !== current.id)} tasks={items.filter((t) => t.parentId === current.id)} onOpen={open} onClose={() => open(null)} />}
       {editing && <ProjectSheet project={project} onClose={() => setEditing(false)} />}
     </div>
-  );
-}
-
-function StoryPanel({ story, tasks, doneCount, onOpen }: { story: Item; tasks: Item[]; doneCount: number; onOpen: (id: string) => void }) {
-  const { update } = useItemActions();
-  const [adding, setAdding] = useState(false);
-  const total = tasks.length + doneCount;
-  return (
-    <Panel title={<span className="inline-flex items-center gap-2"><Layers size={13} /> Story</span>}
-      right={total > 0 ? <span className="num text-[11px] text-muted">{doneCount}/{total}</span> : undefined}>
-      <div className="flex items-start gap-2.5">
-        <div className="pt-1"><StatusBox item={story} onToggle={() => update.mutate({ id: story.id, status: story.status === 'fait' ? 'a_faire' : 'fait' })} /></div>
-        <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpen(story.id)}>
-          <div className="font-display text-base font-semibold text-text hover:text-hud">{story.title}</div>
-          {story.description && <p className="mt-0.5 line-clamp-2 text-xs text-muted">{story.description}</p>}
-        </button>
-      </div>
-      <div className="-mx-2 mt-2 flex flex-col pl-5">
-        {tasks.map((t) => <TaskRow key={t.id} item={t} onOpen={() => onOpen(t.id)} />)}
-      </div>
-      <div className="mt-2 pl-7">
-        {adding ? <QuickAdd projectId={story.projectId} parentId={story.id} placeholder="Tâche de cette story…" />
-          : <button type="button" className="text-xs text-muted hover:text-hud" onClick={() => setAdding(true)}>+ Ajouter une tâche à cette story</button>}
-      </div>
-    </Panel>
   );
 }
 

@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { DB_FILE } from './config.ts';
 import { SEED } from './seed.ts';
-import type { Item, Kind, Project, ProjectSummary, Status } from '../shared/types.ts';
+import type { Comment, Item, Kind, Project, ProjectSummary, Status } from '../shared/types.ts';
 
 export const db = new DatabaseSync(DB_FILE);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -20,6 +20,11 @@ const MIGRATIONS = [
      position REAL NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, done_at TEXT
    );
    CREATE INDEX idx_items_project ON items (project_id, status);`,
+  `CREATE TABLE comments (
+     id TEXT PRIMARY KEY, item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+     author TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL
+   );
+   CREATE INDEX idx_comments_item ON comments (item_id, at);`,
 ];
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 for (let v = version; v < MIGRATIONS.length; v++) {
@@ -38,10 +43,11 @@ export function listProjects(): ProjectSummary[] {
   const rows = db.prepare(`SELECT p.*,
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'a_faire') AS open,
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'en_cours') AS doing,
+      (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.status = 'a_verifier') AS "check",
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'fait') AS done,
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'story' AND i.status != 'fait') AS stories
-    FROM projects p ORDER BY p.archived, p.position, p.name`).all() as unknown as (ProjectRow & { open: number; doing: number; done: number; stories: number })[];
-  return rows.map((r) => ({ ...toProject(r), open: r.open, doing: r.doing, done: r.done, stories: r.stories }));
+    FROM projects p ORDER BY p.archived, p.position, p.name`).all() as unknown as (ProjectRow & { open: number; doing: number; check: number; done: number; stories: number })[];
+  return rows.map((r) => ({ ...toProject(r), open: r.open, doing: r.doing, check: r.check, done: r.done, stories: r.stories }));
 }
 export function getProject(id: string): Project | null {
   const r = db.prepare('SELECT * FROM projects WHERE id = ?').get(id) as ProjectRow | undefined;
@@ -59,8 +65,8 @@ export const nextProjectPosition = (): number =>
 
 // ── éléments ──
 interface ItemRow { id: string; project_id: string; parent_id: string | null; kind: string; title: string; description: string; status: string; due_date: string | null; todo_id: string | null; position: number; created_at: string; updated_at: string; done_at: string | null }
-const toItem = (r: ItemRow): Item => ({
-  id: r.id, projectId: r.project_id, parentId: r.parent_id, kind: r.kind as Kind, title: r.title, description: r.description,
+const toItem = (r: ItemRow, comments: Comment[] = []): Item => ({
+  comments, id: r.id, projectId: r.project_id, parentId: r.parent_id, kind: r.kind as Kind, title: r.title, description: r.description,
   status: r.status as Status, dueDate: r.due_date, todoId: r.todo_id, position: r.position, createdAt: r.created_at, updatedAt: r.updated_at, doneAt: r.done_at,
 });
 
@@ -74,11 +80,31 @@ export function listItems(f: ItemFilter = {}): Item[] {
   if (f.dated) where.push('due_date IS NOT NULL');
   const rows = db.prepare(`SELECT * FROM items ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
     ORDER BY kind = 'tache', position, created_at`).all(...params) as unknown as ItemRow[];
-  return rows.map(toItem);
+  const byItem = commentsFor(rows.map((r) => r.id));
+  return rows.map((r) => toItem(r, byItem.get(r.id)));
+}
+
+// ── questions et réponses ──
+interface CommentRow { id: string; item_id: string; author: string; text: string; at: string }
+function commentsFor(ids: string[]): Map<string, Comment[]> {
+  const out = new Map<string, Comment[]>();
+  if (!ids.length) return out;
+  const rows = db.prepare(`SELECT * FROM comments WHERE item_id IN (${ids.map(() => '?').join(',')}) ORDER BY at`).all(...ids) as unknown as CommentRow[];
+  for (const r of rows) {
+    const list = out.get(r.item_id) ?? [];
+    list.push({ id: r.id, itemId: r.item_id, author: r.author, text: r.text, at: r.at });
+    out.set(r.item_id, list);
+  }
+  return out;
+}
+export function addComment(itemId: string, author: string, text: string): Comment {
+  const c: Comment = { id: crypto.randomUUID(), itemId, author, text, at: new Date().toISOString() };
+  db.prepare('INSERT INTO comments (id, item_id, author, text, at) VALUES (?, ?, ?, ?, ?)').run(c.id, c.itemId, c.author, c.text, c.at);
+  return c;
 }
 export function getItem(id: string): Item | null {
   const r = db.prepare('SELECT * FROM items WHERE id = ?').get(id) as ItemRow | undefined;
-  return r ? toItem(r) : null;
+  return r ? toItem(r, commentsFor([r.id]).get(r.id)) : null;
 }
 export function saveItem(i: Item): Item {
   db.prepare(`INSERT INTO items (id, project_id, parent_id, kind, title, description, status, due_date, todo_id, position, created_at, updated_at, done_at)

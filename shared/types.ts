@@ -1,9 +1,26 @@
 // Le modèle, partagé entre le serveur et l'interface.
 
 /** Où en est une tâche ou une story. */
-export const STATUSES = ['a_faire', 'en_cours', 'fait'] as const;
+export const STATUSES = ['a_faire', 'en_cours', 'a_verifier', 'fait'] as const;
 export type Status = (typeof STATUSES)[number];
-export const STATUS_LABEL: Record<Status, string> = { a_faire: 'À faire', en_cours: 'En cours', fait: 'Fait' };
+export const STATUS_LABEL: Record<Status, string> = { a_faire: 'À faire', en_cours: 'En cours', a_verifier: 'À vérifier', fait: 'Fait' };
+/** Ce que veut dire chaque colonne. */
+export const STATUS_HINT: Record<Status, string> = {
+  a_faire: 'Prêt à être pris',
+  en_cours: 'Quelqu’un est dessus',
+  a_verifier: 'Pas fini : des questions pour Aymeric, ou à vérifier',
+  fait: 'Terminé',
+};
+
+/** Un message sur une tâche : une question d'un agent, la réponse d'Aymeric. */
+export interface Comment {
+  id: string;
+  itemId: string;
+  /** « Aymeric » ou le nom de l'agent */
+  author: string;
+  text: string;
+  at: string;
+}
 
 /** Une tâche (ce qu'on dépile) ou une story (un gros morceau qui regroupe des tâches, jamais envoyé dans Todo). */
 export type Kind = 'tache' | 'story';
@@ -30,6 +47,8 @@ export interface Project {
 export interface ProjectSummary extends Project {
   open: number;
   doing: number;
+  /** à vérifier : des questions attendent Aymeric */
+  check: number;
   done: number;
   stories: number;
 }
@@ -51,6 +70,8 @@ export interface Item {
   createdAt: string;
   updatedAt: string;
   doneAt: string | null;
+  /** les questions et réponses, du plus ancien au plus récent */
+  comments: Comment[];
 }
 
 /** L'état de la liaison avec Todo. */

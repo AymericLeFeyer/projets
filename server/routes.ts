@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { route, fields, parse, notFound, bad } from './http.ts';
 import {
-  deleteItem, getItem, getProject, listItems, listProjects, newId, nextItemPosition, nextProjectPosition, saveItem, saveProject,
+  addComment, deleteItem, getItem, getProject, listItems, listProjects, newId, nextItemPosition, nextProjectPosition, saveItem, saveProject,
 } from './db.ts';
 import { forget, pullSoon, push, state } from './todo.ts';
 import { STATUSES, type Item, type Project } from '../shared/types.ts';
@@ -83,7 +83,7 @@ route('POST', '/api/items', async ({ body }) => {
   if (!getProject(f.projectId!)) throw bad('Projet inconnu');
   const now = new Date().toISOString();
   const item: Item = {
-    id: newId(), projectId: f.projectId!, parentId: f.parentId ?? null, kind: f.kind!, title: f.title!, description: f.description!,
+    comments: [], id: newId(), projectId: f.projectId!, parentId: f.parentId ?? null, kind: f.kind!, title: f.title!, description: f.description!,
     status: f.status!, dueDate: f.kind === 'story' ? null : f.dueDate ?? null, todoId: null,
     position: f.position ?? nextItemPosition(f.projectId!), createdAt: now, updatedAt: now, doneAt: f.status === 'fait' ? now : null,
   };
@@ -97,7 +97,7 @@ route('PATCH', '/api/items/:id', async ({ params, body }) => {
   const f = fields(ITEM, body, true);
   if (f.projectId && !getProject(f.projectId)) throw bad('Projet inconnu');
   const now = new Date().toISOString();
-  const next: Item = { ...cur, ...f, updatedAt: now } as Item;
+  const next: Item = { ...cur, ...f, comments: cur.comments, updatedAt: now } as Item;
   if (f.projectId && f.projectId !== cur.projectId && !('parentId' in body)) next.parentId = null;
   if (next.kind === 'story') next.dueDate = null;
   next.doneAt = next.status === 'fait' ? (cur.doneAt ?? now) : null;
@@ -111,6 +111,22 @@ route('DELETE', '/api/items/:id', async ({ params }) => {
   await forget(cur);
   deleteItem(cur.id);
   return { ok: true };
+});
+
+/**
+ * Une question ou une réponse sur une tâche. `{author, text, status?}` : un agent pose ses questions (et la passe
+ * « à vérifier ») ; Aymeric répond (et la remet « à faire » pour que le travail reprenne).
+ */
+route('POST', '/api/items/:id/comments', async ({ params, body }) => {
+  const cur = getItem(params.id!);
+  if (!cur) throw notFound();
+  const f = fields({ author: TEXT(60).min(1).default('Aymeric'), text: TEXT(20_000).min(1, 'Écris quelque chose'), status: z.enum(STATUSES).optional() }, body);
+  addComment(cur.id, f.author!, f.text!);
+  if (f.status && f.status !== cur.status) {
+    const now = new Date().toISOString();
+    return push(saveItem({ ...cur, status: f.status, doneAt: f.status === 'fait' ? (cur.doneAt ?? now) : null, updatedAt: now }));
+  }
+  return getItem(cur.id)!;
 });
 
 // ── liaison avec Todo ──

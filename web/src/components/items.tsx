@@ -1,8 +1,8 @@
 // Les briques des tâches : ligne, saisie rapide, fiche.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, Check, CircleDot, Layers, ListChecks, Plus, Trash2, X } from 'lucide-react';
+import { CalendarDays, Check, CircleDot, CircleHelp, Layers, ListChecks, Plus, Trash2, X } from 'lucide-react';
 import { Segmented, cx } from 'vibe-design';
-import { STATUS_LABEL, type Item, type Project, type Status } from '@shared/types';
+import { STATUSES, STATUS_HINT, STATUS_LABEL, type Item, type Project, type Status } from '@shared/types';
 import { useItemActions } from '@/lib/queries';
 import { dayLabel, isLate, quickDates } from '@/lib/dates';
 
@@ -13,8 +13,8 @@ export function StatusBox({ item, onToggle }: { item: Item; onToggle: () => void
     <button type="button" onClick={(e) => { e.stopPropagation(); onToggle(); }} aria-label={done ? 'Rouvrir' : 'Marquer fait'}
       title={done ? 'Rouvrir' : 'Marquer fait'}
       className={cx('flex size-5 shrink-0 items-center justify-center rounded-md border transition',
-        done ? 'border-good bg-good/20 text-good' : item.status === 'en_cours' ? 'border-hud text-hud' : 'border-muted/60 text-transparent hover:border-hud hover:text-hud/60')}>
-      {done ? <Check size={13} strokeWidth={3} /> : item.status === 'en_cours' ? <CircleDot size={11} /> : <Check size={13} />}
+        done ? 'border-good bg-good/20 text-good' : item.status === 'en_cours' ? 'border-hud text-hud' : item.status === 'a_verifier' ? 'border-warn text-warn' : 'border-muted/60 text-transparent hover:border-hud hover:text-hud/60')}>
+      {done ? <Check size={13} strokeWidth={3} /> : item.status === 'en_cours' ? <CircleDot size={11} /> : item.status === 'a_verifier' ? <CircleHelp size={12} /> : <Check size={13} />}
     </button>
   );
 }
@@ -37,9 +37,10 @@ export function TaskRow({ item, project, story, onOpen }: { item: Item; project?
       <div className="pt-0.5"><StatusBox item={item} onToggle={() => update.mutate({ id: item.id, status: done ? 'a_faire' : 'fait' })} /></div>
       <div className="min-w-0 flex-1">
         <div className={cx('text-sm leading-snug', done ? 'text-muted line-through' : 'text-text')}>{item.title}</div>
-        {(item.dueDate || project || story || item.description || item.status === 'en_cours') && (
+        {(item.dueDate || project || story || item.description || item.status === 'en_cours' || item.status === 'a_verifier') && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
             {item.status === 'en_cours' && <span className="text-[11px] font-medium text-hud">En cours</span>}
+            {item.status === 'a_verifier' && <span className="text-[11px] font-medium text-warn">À vérifier</span>}
             {item.dueDate && <DateChip date={item.dueDate} done={done} />}
             {project && (
               <span className="inline-flex items-center gap-1 text-[11px] text-muted">
@@ -127,7 +128,7 @@ export function Chip({ on, onClick, children }: { on: boolean; onClick: () => vo
 }
 
 /** La fiche d'une tâche ou d'une story : tout s'enregistre au fil de l'eau. */
-export function ItemSheet({ item, stories, onClose }: { item: Item; stories: Item[]; onClose: () => void }) {
+export function ItemSheet({ item, stories, tasks = [], onOpen, onClose }: { item: Item; stories: Item[]; tasks?: Item[]; onOpen?: (id: string) => void; onClose: () => void }) {
   const { update, remove } = useItemActions();
   const [title, setTitle] = useState(item.title);
   const [description, setDescription] = useState(item.description);
@@ -168,8 +169,18 @@ export function ItemSheet({ item, stories, onClose }: { item: Item; stories: Ite
 
         <Field label="Où ça en est">
           <Segmented<Status> label="Statut" value={item.status} onChange={(s) => patch({ status: s })}
-            options={(['a_faire', 'en_cours', 'fait'] as Status[]).map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
+            options={STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
+          <span className="text-[11px] text-muted">{STATUS_HINT[item.status]}</span>
         </Field>
+
+        {isStory && (
+          <Field label={`Ses tâches${tasks.length ? ` (${tasks.filter((t) => t.status === 'fait').length}/${tasks.length} faites)` : ''}`}>
+            {tasks.length > 0 && <div className="-mx-2 flex flex-col">{tasks.map((t) => <TaskRow key={t.id} item={t} onOpen={() => onOpen?.(t.id)} />)}</div>}
+            <QuickAdd projectId={item.projectId} parentId={item.id} placeholder="Ajouter une tâche à cette story…" />
+          </Field>
+        )}
+
+        <Thread item={item} />
 
         {!isStory && (
           <Field label="Pour quand" hint={item.dueDate ? 'Datée : elle est aussi dans Todo.' : 'Sans date : elle attend ici, Todo ne la voit pas.'}>
@@ -210,6 +221,63 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       <span className="label">{label}</span>
       {children}
       {hint && <span className="text-[11px] text-muted">{hint}</span>}
+    </div>
+  );
+}
+
+/** Les questions d'un agent et les réponses d'Aymeric. Répondre à une tâche « à vérifier » la remet « à faire » : le travail reprend. */
+function Thread({ item }: { item: Item }) {
+  const { comment } = useItemActions();
+  const [text, setText] = useState('');
+  const waiting = item.status === 'a_verifier';
+  const send = (status?: Status) => {
+    const t = text.trim();
+    if (!t) return;
+    comment.mutate({ id: item.id, text: t, status }, { onSuccess: () => setText('') });
+  };
+  if (!item.comments.length && !waiting) {
+    return (
+      <Field label="Questions et réponses">
+        <Reply text={text} setText={setText} pending={comment.isPending} placeholder="Une précision pour l’agent qui la prendra…" onSend={() => send()} />
+      </Field>
+    );
+  }
+  return (
+    <Field label="Questions et réponses">
+      <ol className="flex flex-col gap-2">
+        {item.comments.map((c) => {
+          const me = c.author === 'Aymeric';
+          return (
+            <li key={c.id} className={cx('rounded-lg border p-2.5 text-sm', me ? 'ml-6 border-hud/30 bg-hud/5' : 'mr-6 border-warn/30 bg-warn/5')}>
+              <div className="mb-1 flex items-center gap-2 text-[11px] text-muted">
+                <b className={me ? 'text-hud' : 'text-warn'}>{c.author}</b>
+                {new Date(c.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+              </div>
+              <p className="whitespace-pre-wrap leading-relaxed text-text">{c.text}</p>
+            </li>
+          );
+        })}
+      </ol>
+      <Reply text={text} setText={setText} pending={comment.isPending} placeholder={waiting ? 'Ta réponse…' : 'Un message…'}
+        onSend={() => send(waiting ? 'a_faire' : undefined)} primary={waiting ? 'Répondre et remettre à faire' : 'Envoyer'}
+        secondary={waiting ? { label: 'Répondre seulement', onClick: () => send() } : undefined} />
+    </Field>
+  );
+}
+
+function Reply({ text, setText, pending, placeholder, onSend, primary = 'Envoyer', secondary }: {
+  text: string; setText: (t: string) => void; pending: boolean; placeholder: string; onSend: () => void; primary?: string; secondary?: { label: string; onClick: () => void };
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder={placeholder} aria-label="Message"
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); onSend(); } }}
+        className="min-h-20 w-full resize-y rounded-lg border border-line bg-panel-2 p-2.5 text-sm text-text outline-none focus:border-hud/60" />
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="btn btn-primary" disabled={!text.trim() || pending} onClick={onSend}>{primary}</button>
+        {secondary && <button type="button" className="btn" disabled={!text.trim() || pending} onClick={secondary.onClick}>{secondary.label}</button>}
+        <span className="ml-auto text-[11px] text-faint">⌘ + Entrée</span>
+      </div>
     </div>
   );
 }

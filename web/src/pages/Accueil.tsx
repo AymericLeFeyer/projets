@@ -43,7 +43,10 @@ function ProjectCard({ p }: { p: ProjectSummary }) {
       <div className="flex items-center gap-2">
         <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.color }} />
         <span className="truncate font-display text-base font-semibold text-text group-hover:text-hud">{p.name}</span>
-        {p.doing > 0 && <span className="ml-auto shrink-0 rounded-full bg-hud/15 px-2 py-0.5 text-[10px] text-hud">{p.doing} en cours</span>}
+        <span className="ml-auto flex shrink-0 gap-1">
+          {p.check > 0 && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[10px] text-warn">{p.check} à vérifier</span>}
+          {p.doing > 0 && <span className="rounded-full bg-hud/15 px-2 py-0.5 text-[10px] text-hud">{p.doing} en cours</span>}
+        </span>
       </div>
       <p className="line-clamp-2 min-h-9 text-xs text-muted">{p.description}</p>
       <div className="flex items-center gap-3 text-[11px] text-muted">

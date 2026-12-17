@@ -25,7 +25,8 @@ export function useItemActions() {
   const create = useMutation({ mutationFn: (i: NewItem) => api<Item>('/api/items', 'POST', i), onSuccess: refresh, onError });
   const update = useMutation({ mutationFn: ({ id, ...patch }: Partial<Item> & { id: string }) => api<Item>(`/api/items/${id}`, 'PATCH', patch), onSuccess: refresh, onError });
   const remove = useMutation({ mutationFn: (id: string) => api(`/api/items/${id}`, 'DELETE'), onSuccess: refresh, onError });
-  return { create, update, remove };
+  const comment = useMutation({ mutationFn: ({ id, ...c }: { id: string; text: string; status?: Item['status'] }) => api<Item>(`/api/items/${id}/comments`, 'POST', c), onSuccess: refresh, onError });
+  return { create, update, remove, comment };
 }
 
 export function useProjectActions() {

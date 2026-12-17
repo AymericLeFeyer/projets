@@ -138,3 +138,21 @@ test('Todo injoignable : la tâche est enregistrée quand même, et repart à la
   const back = await call('GET', `/api/items/${item.id}`) as Item;
   assert.ok(back.todoId);
 });
+
+test('à vérifier : un agent pose ses questions, Aymeric répond et la remet à faire ; Todo la garde ouverte', async () => {
+  const t = await call('POST', '/api/items', { projectId: 'todo', title: 'Ajouter un mode sombre', dueDate: '2030-01-02' }) as Item;
+  const asked = await call('POST', `/api/items/${t.id}/comments`, { author: 'Développeur', text: 'Quelle couleur de fond ?', status: 'a_verifier' }) as Item;
+  assert.equal(asked.status, 'a_verifier');
+  assert.equal(asked.comments.length, 1);
+  assert.equal(asked.comments[0]!.author, 'Développeur');
+  await pull();
+  assert.equal(((await call('GET', `/api/items/${t.id}`)) as Item).status, 'a_verifier', 'la synchro ne la remet pas à faire');
+  assert.equal([...tasks.values()].find((x) => x.externalId === `projets:${t.id}`)!.completedAt, null);
+  const answered = await call('POST', `/api/items/${t.id}/comments`, { text: 'Bleu nuit.', status: 'a_faire' }) as Item;
+  assert.equal(answered.status, 'a_faire');
+  assert.deepEqual(answered.comments.map((c) => c.author), ['Développeur', 'Aymeric']);
+  const summary = (await call('GET', '/api/projects') as ProjectSummary[]).find((p) => p.id === 'todo')!;
+  assert.equal(summary.check, 0);
+  const listed = (await call('GET', '/api/items?project=todo&status=open') as Item[]).find((i) => i.id === t.id)!;
+  assert.equal(listed.comments.length, 2);
+});
