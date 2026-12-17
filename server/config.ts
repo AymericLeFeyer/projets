@@ -10,7 +10,7 @@ export const HOST = process.env.HOST || '127.0.0.1';
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(root, 'data'));
 export const DB_FILE = process.env.DB_FILE || path.join(DATA_DIR, 'projets.db');
 /** Adresse publique : liens « Ouvrir la fiche » posés dans Todo, et origine autorisée pour les écritures. */
-export const PUBLIC_URL = (process.env.PUBLIC_URL || 'https://projets.lefeyer.fr').replace(/\/$/, '');
+export const PUBLIC_URL = (process.env.PUBLIC_URL || 'https://projects.lefeyer.fr').replace(/\/$/, '');
 /** Todo, vu depuis le serveur (IP locale entre services du homelab). */
 export const TODO_URL = (process.env.TODO_URL || 'http://192.168.68.87:3333').replace(/\/$/, '');
 export const TODO_API_KEY = process.env.TODO_API_KEY || '';

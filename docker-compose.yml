@@ -1,5 +1,5 @@
 # Stack Dockhand : un seul service, un volume pour la base SQLite (projets et tâches).
-# Pas d'authentification dans l'appli : l'accès passe par Pangolin (projets.lefeyer.fr) ou le réseau local.
+# Pas d'authentification dans l'appli : l'accès passe par Pangolin (projects.lefeyer.fr) ou le réseau local.
 # L'image est construite par la CI (.github/workflows/release.yml) et publiée sur GHCR.
 
 services:
@@ -10,7 +10,7 @@ services:
     environment:
       TZ: ${TZ:-Europe/Paris}
       # Adresse publique : liens « Ouvrir la fiche d'origine » posés dans Todo.
-      PUBLIC_URL: ${PUBLIC_URL:-https://projets.lefeyer.fr}
+      PUBLIC_URL: ${PUBLIC_URL:-https://projects.lefeyer.fr}
       # Todo, vu depuis le homelab (IP locale entre services).
       TODO_URL: ${TODO_URL:-http://192.168.68.87:3333}
       TODO_API_KEY: ${TODO_API_KEY:-}

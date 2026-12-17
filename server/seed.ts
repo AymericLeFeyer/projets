@@ -7,7 +7,7 @@ const p = (id: string, name: string, color: string, description: string, repo: s
 
 export const SEED: Seed[] = [
   p('qg-aylabs', 'QG AyLabs', '#5fd4ff', 'L’équipe d’agents IA : le labo, le Standardiste, Telegram, le moteur du Mac.', 'qg-aylabs', 'https://qg.lefeyer.fr'),
-  p('projets', 'Projets', '#7bd88f', 'Ce gestionnaire de projets : projets, stories, tâches, liaison avec Todo.', 'projets', 'https://projets.lefeyer.fr'),
+  p('projets', 'Projets', '#7bd88f', 'Ce gestionnaire de projets : projets, stories, tâches, liaison avec Todo.', 'projets', 'https://projects.lefeyer.fr'),
   p('todo', 'Todo', '#38bdf8', 'Les tâches du quotidien, et celles de la chaîne AyLabs.', 'todo', 'https://todo.lefeyer.fr'),
   p('aylabs-creator-studio', 'Creator Studio', '#f0782f', 'Stats de créateur, productions, scripts, produits, sponsors.', 'aylabs-creator-studio', 'https://aylabs-creator-studio.lefeyer.fr'),
   p('vibe-design', 'Vibe Design', '#0ea5e9', 'Le design system commun des applis vibe codées.', 'vibe-design', null),

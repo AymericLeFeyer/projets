@@ -13,7 +13,7 @@ Gestionnaire de projets simple (pas une usine à gaz) : projets → stories → 
 - Todo a été étendu pour ça : champ `link`, filtre `?external=<préfixe>` (`~/Git/todo`, migration 003).
 
 ## API
-`GET/POST /api/projects`, `GET/PATCH /api/projects/:id`, `GET /api/items?project=&status=open|done|all&kind=`, `GET/PATCH/DELETE /api/items/:id`, `POST /api/items`, `GET/POST /api/sync`. Pas d'auth : Pangolin (projets.lefeyer.fr) ou réseau local.
+`GET/POST /api/projects`, `GET/PATCH /api/projects/:id`, `GET /api/items?project=&status=open|done|all&kind=`, `GET/PATCH/DELETE /api/items/:id`, `POST /api/items`, `GET/POST /api/sync`. Pas d'auth : Pangolin (projects.lefeyer.fr) ou réseau local.
 
 ## Déploiement
 Commit sur main puis `~/.claude/bin/ship ~/Git/projets` (pipeline Release → stack Dockhand `projets`, port 3290). Tests : `npm test` (faux Todo), `npm run typecheck`.
