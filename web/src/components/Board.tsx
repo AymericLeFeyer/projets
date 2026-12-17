@@ -57,9 +57,9 @@ export function Board({ items, onOpen }: { items: Item[]; onOpen: (id: string) =
               <div key={`${g.story.id}-${g.items[0]!.id}`} className="flex flex-col gap-1.5 rounded-lg p-1.5"
                 style={{ background: `color-mix(in srgb, ${colorOf(g.story)} 7%, transparent)`, boxShadow: `inset 2px 0 0 ${colorOf(g.story)}` }}>
                 <button type="button" onClick={() => onOpen(g.story!.id)} title="Ouvrir la story"
-                  className="flex items-center gap-1.5 self-start px-1 text-[10.5px] font-semibold uppercase tracking-wide hover:underline" style={{ color: colorOf(g.story) }}>
-                  <Layers size={11} className="shrink-0" /> <span className="line-clamp-1">{g.story.title}</span>
-                  {g.items.length > 1 && <span className="num font-normal opacity-70">· {g.items.length}</span>}
+                  className="flex w-full min-w-0 items-center gap-1.5 px-1 text-left text-[10.5px] font-semibold uppercase tracking-wide hover:underline" style={{ color: colorOf(g.story) }}>
+                  <Layers size={11} className="shrink-0" /> <span className="min-w-0 truncate">{g.story.title}</span>
+                  {g.items.length > 1 && <span className="num ml-auto shrink-0 font-normal opacity-70">{g.items.length}</span>}
                 </button>
                 {g.items.map((i) => <Card key={i.id} item={i} color={colorOf(g.story!)} onOpen={onOpen} />)}
               </div>
