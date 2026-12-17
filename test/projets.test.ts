@@ -156,3 +156,25 @@ test('à vérifier : un agent pose ses questions, Aymeric répond et la remet à
   const listed = (await call('GET', '/api/items?project=todo&status=open') as Item[]).find((i) => i.id === t.id)!;
   assert.equal(listed.comments.length, 2);
 });
+
+test('le statut d’une story suit ses tâches : à vérifier > en cours > toutes faites > à faire', async () => {
+  const story = await call('POST', '/api/items', { projectId: 'people', title: 'Refonte', kind: 'story' }) as Item;
+  const a = await call('POST', '/api/items', { projectId: 'people', title: 'A', parentId: story.id }) as Item;
+  const b = await call('POST', '/api/items', { projectId: 'people', title: 'B', parentId: story.id }) as Item;
+  const st = async () => ((await call('GET', `/api/items/${story.id}`)) as Item).status;
+  assert.equal(await st(), 'a_faire');
+  await call('PATCH', `/api/items/${a.id}`, { status: 'en_cours' });
+  assert.equal(await st(), 'en_cours');
+  await call('POST', `/api/items/${b.id}/comments`, { author: 'Développeur', text: 'Quel nom ?', status: 'a_verifier' });
+  assert.equal(await st(), 'a_verifier');
+  await call('PATCH', `/api/items/${b.id}`, { status: 'fait' });
+  assert.equal(await st(), 'en_cours');
+  await call('PATCH', `/api/items/${a.id}`, { status: 'fait' });
+  const done = (await call('GET', `/api/items/${story.id}`)) as Item;
+  assert.equal(done.status, 'fait'); assert.ok(done.doneAt);
+  await call('PATCH', `/api/items/${b.id}`, { parentId: null });
+  await call('PATCH', `/api/items/${a.id}`, { status: 'a_faire' });
+  assert.equal(await st(), 'a_faire', 'rouverte quand une tâche repart');
+  await call('DELETE', `/api/items/${a.id}`);
+  assert.equal(await st(), 'a_faire', 'sans tâche : elle garde son statut');
+});

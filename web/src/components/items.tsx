@@ -170,7 +170,7 @@ export function ItemSheet({ item, stories, tasks = [], onOpen, onClose }: { item
         <Field label="Où ça en est">
           <Segmented<Status> label="Statut" value={item.status} onChange={(s) => patch({ status: s })}
             options={STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
-          <span className="text-[11px] text-muted">{STATUS_HINT[item.status]}</span>
+          <span className="text-[11px] text-muted">{isStory && tasks.length ? 'Une story suit ses tâches : une à vérifier → à vérifier, une en cours → en cours, toutes faites → faite.' : STATUS_HINT[item.status]}</span>
         </Field>
 
         {isStory && (

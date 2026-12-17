@@ -107,21 +107,53 @@ export function getItem(id: string): Item | null {
   return r ? toItem(r, commentsFor([r.id]).get(r.id)) : null;
 }
 export function saveItem(i: Item): Item {
+  const before = i.kind === 'tache' ? getRow(i.id)?.parent_id ?? null : null;
   db.prepare(`INSERT INTO items (id, project_id, parent_id, kind, title, description, status, due_date, todo_id, position, created_at, updated_at, done_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, parent_id = excluded.parent_id, kind = excluded.kind, title = excluded.title,
       description = excluded.description, status = excluded.status, due_date = excluded.due_date, todo_id = excluded.todo_id,
       position = excluded.position, updated_at = excluded.updated_at, done_at = excluded.done_at`)
     .run(i.id, i.projectId, i.parentId, i.kind, i.title, i.description, i.status, i.dueDate, i.todoId, i.position, i.createdAt, i.updatedAt, i.doneAt);
+  if (i.kind === 'tache') for (const s of new Set([before, i.parentId])) if (s) followTasks(s);
   return getItem(i.id)!;
 }
 export function deleteItem(id: string): void {
+  const parent = getRow(id)?.parent_id ?? null;
   db.prepare('DELETE FROM items WHERE id = ?').run(id);
+  if (parent) followTasks(parent);
+}
+const getRow = (id: string) => db.prepare('SELECT * FROM items WHERE id = ?').get(id) as ItemRow | undefined;
+
+/**
+ * Le statut d'une story suit ses tâches : une à vérifier → à vérifier (c'est ce qui attend Aymeric) ; sinon une en cours →
+ * en cours ; toutes faites → faite ; sinon à faire. Une story sans tâche garde le statut qu'on lui donne.
+ */
+export function storyStatus(tasks: Status[]): Status | null {
+  if (!tasks.length) return null;
+  if (tasks.includes('a_verifier')) return 'a_verifier';
+  if (tasks.includes('en_cours')) return 'en_cours';
+  if (tasks.every((s) => s === 'fait')) return 'fait';
+  return 'a_faire';
+}
+function followTasks(storyId: string): void {
+  const story = getRow(storyId);
+  if (!story || story.kind !== 'story') return;
+  const tasks = (db.prepare("SELECT status FROM items WHERE parent_id = ? AND kind = 'tache'").all(storyId) as { status: Status }[]).map((r) => r.status);
+  const next = storyStatus(tasks);
+  if (!next || next === story.status) return;
+  const now = new Date().toISOString();
+  db.prepare('UPDATE items SET status = ?, done_at = ?, updated_at = ? WHERE id = ?').run(next, next === 'fait' ? (story.done_at ?? now) : null, now, storyId);
+}
+/** Au démarrage : les stories existantes s'alignent sur leurs tâches. */
+export function followAllStories(): void {
+  for (const r of db.prepare("SELECT id FROM items WHERE kind = 'story'").all() as { id: string }[]) followTasks(r.id);
 }
 export const nextItemPosition = (projectId: string): number =>
   ((db.prepare('SELECT MAX(position) AS m FROM items WHERE project_id = ?').get(projectId) as { m: number | null }).m ?? 0) + 1024;
 
 export const newId = (): string => crypto.randomUUID();
+
+followAllStories();
 
 // premier démarrage : tous les projets d'Aymeric
 if (!(db.prepare('SELECT COUNT(*) AS n FROM projects').get() as { n: number }).n) {
