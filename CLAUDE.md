@@ -3,7 +3,7 @@
 Gestionnaire de projets simple (pas une usine à gaz) : projets → stories → tâches. Node 24 TypeScript (type stripping), `node:http`, `node:sqlite`, zod ; interface React 19 + Vite + Tailwind 4 + Vibe Design (même base que `~/Git/qg-aylabs`).
 
 ## Modèle (`shared/types.ts`)
-- `Project` : id = slug, nom, description, couleur, dossier (`~/Git/…`), dépôt, url, archivé. Préremplis par `server/seed.ts` au premier démarrage seulement.
+- `Project` : id = slug, nom, description, couleur, dossier (`~/Git/…`), dépôt, url, archivé, favori (en tête de liste). Préremplis par `server/seed.ts` au premier démarrage seulement.
 - `Item` : `kind` `tache` | `story`, `parentId` (story du même projet), titre, description, `status` `a_faire` | `en_cours` | `fait`, `dueDate`, `todoId`.
 
 ## Liaison Todo (`server/todo.ts`) — règle centrale

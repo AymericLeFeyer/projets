@@ -40,6 +40,8 @@ export interface Project {
   /** adresse de l'appli en ligne */
   url: string | null;
   archived: boolean;
+  /** en favori : en tête de la liste */
+  favorite: boolean;
   position: number;
   createdAt: string;
 }

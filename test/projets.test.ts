@@ -182,3 +182,17 @@ test('le statut d’une story suit ses tâches : à vérifier > en cours > toute
   await call('DELETE', `/api/items/${a.id}`);
   assert.equal(await st(), 'a_faire', 'sans tâche : elle garde son statut');
 });
+
+test('un projet en favori passe en tête de la liste, et y reste après une autre modification', async () => {
+  const before = await call('GET', '/api/projects') as ProjectSummary[];
+  const last = before.filter((p) => !p.archived).at(-1)!;
+  assert.equal(last.favorite, false);
+  await call('PATCH', `/api/projects/${last.id}`, { favorite: true });
+  await call('PATCH', `/api/projects/${last.id}`, { description: 'Toujours en favori' });
+  const after = await call('GET', '/api/projects') as ProjectSummary[];
+  assert.equal(after[0]!.id, last.id);
+  assert.equal(after[0]!.favorite, true);
+  await call('PATCH', `/api/projects/${last.id}`, { favorite: false });
+  const reset = await call('GET', '/api/projects') as ProjectSummary[];
+  assert.notEqual(reset[0]!.id, last.id);
+});

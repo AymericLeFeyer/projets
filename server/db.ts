@@ -25,6 +25,7 @@ const MIGRATIONS = [
      author TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL
    );
    CREATE INDEX idx_comments_item ON comments (item_id, at);`,
+  `ALTER TABLE projects ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;`,
 ];
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 for (let v = version; v < MIGRATIONS.length; v++) {
@@ -33,10 +34,10 @@ for (let v = version; v < MIGRATIONS.length; v++) {
 }
 
 // ── projets ──
-interface ProjectRow { id: string; name: string; description: string; color: string; folder: string | null; repo: string | null; url: string | null; archived: number; position: number; created_at: string }
+interface ProjectRow { id: string; name: string; description: string; color: string; folder: string | null; repo: string | null; url: string | null; archived: number; favorite: number; position: number; created_at: string }
 const toProject = (r: ProjectRow): Project => ({
   id: r.id, name: r.name, description: r.description, color: r.color, folder: r.folder, repo: r.repo, url: r.url,
-  archived: !!r.archived, position: r.position, createdAt: r.created_at,
+  archived: !!r.archived, favorite: !!r.favorite, position: r.position, createdAt: r.created_at,
 });
 
 export function listProjects(): ProjectSummary[] {
@@ -46,7 +47,7 @@ export function listProjects(): ProjectSummary[] {
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.status IN ('a_verifier', 'a_valider')) AS "check",
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'fait') AS done,
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'story' AND i.status != 'fait') AS stories
-    FROM projects p ORDER BY p.archived, p.position, p.name`).all() as unknown as (ProjectRow & { open: number; doing: number; check: number; done: number; stories: number })[];
+    FROM projects p ORDER BY p.archived, p.favorite DESC, p.position, p.name`).all() as unknown as (ProjectRow & { open: number; doing: number; check: number; done: number; stories: number })[];
   return rows.map((r) => ({ ...toProject(r), open: r.open, doing: r.doing, check: r.check, done: r.done, stories: r.stories }));
 }
 export function getProject(id: string): Project | null {
@@ -54,10 +55,10 @@ export function getProject(id: string): Project | null {
   return r ? toProject(r) : null;
 }
 export function saveProject(p: Project): Project {
-  db.prepare(`INSERT INTO projects (id, name, description, color, folder, repo, url, archived, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  db.prepare(`INSERT INTO projects (id, name, description, color, folder, repo, url, archived, favorite, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, color = excluded.color, folder = excluded.folder,
-      repo = excluded.repo, url = excluded.url, archived = excluded.archived, position = excluded.position`)
-    .run(p.id, p.name, p.description, p.color, p.folder, p.repo, p.url, p.archived ? 1 : 0, p.position, p.createdAt);
+      repo = excluded.repo, url = excluded.url, archived = excluded.archived, favorite = excluded.favorite, position = excluded.position`)
+    .run(p.id, p.name, p.description, p.color, p.folder, p.repo, p.url, p.archived ? 1 : 0, p.favorite ? 1 : 0, p.position, p.createdAt);
   return getProject(p.id)!;
 }
 export const nextProjectPosition = (): number =>
@@ -159,5 +160,5 @@ followAllStories();
 // premier démarrage : tous les projets d'Aymeric
 if (!(db.prepare('SELECT COUNT(*) AS n FROM projects').get() as { n: number }).n) {
   const now = new Date().toISOString();
-  SEED.forEach((p, i) => saveProject({ ...p, archived: false, position: (i + 1) * 1024, createdAt: now }));
+  SEED.forEach((p, i) => saveProject({ ...p, archived: false, favorite: false, position: (i + 1) * 1024, createdAt: now }));
 }

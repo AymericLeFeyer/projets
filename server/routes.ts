@@ -20,6 +20,7 @@ const PROJECT = {
   repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/, 'Dépôt attendu en propriétaire/nom').nullable().default(null),
   url: URL_.default(null),
   archived: z.boolean().default(false),
+  favorite: z.boolean().default(false),
 };
 const ITEM = {
   projectId: z.string().min(1).max(80),

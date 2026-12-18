@@ -1,8 +1,8 @@
-// Tous les projets, et la saisie rapide d'une idée dans n'importe lequel.
+// Tous les projets (les favoris en tête), et la saisie rapide d'une idée dans n'importe lequel.
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Archive, FolderPlus, Layers } from 'lucide-react';
-import { Empty, PageHeader, Panel } from 'vibe-design';
+import { Archive, FolderPlus, Layers, Star } from 'lucide-react';
+import { Empty, PageHeader, Panel, cx } from 'vibe-design';
 import type { ProjectSummary } from '@shared/types';
 import { useProjectActions, useProjects } from '@/lib/queries';
 import { QuickAdd } from '@/components/items';
@@ -37,6 +37,7 @@ export function Accueil() {
 }
 
 function ProjectCard({ p }: { p: ProjectSummary }) {
+  const { update } = useProjectActions();
   const total = p.open + p.doing + p.done;
   return (
     <Link to={`/p/${p.id}`} className="panel group flex flex-col gap-2 p-4 transition hover:border-hud/50">
@@ -47,6 +48,12 @@ function ProjectCard({ p }: { p: ProjectSummary }) {
           {p.check > 0 && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[10px] text-warn">{p.check} pour toi</span>}
           {p.doing > 0 && <span className="rounded-full bg-hud/15 px-2 py-0.5 text-[10px] text-hud">{p.doing} en cours</span>}
         </span>
+        <button type="button" aria-pressed={p.favorite} title={p.favorite ? 'Retirer des favoris' : 'Mettre en favori : en tête de la liste'}
+          aria-label={p.favorite ? 'Retirer des favoris' : 'Mettre en favori'}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); update.mutate({ id: p.id, favorite: !p.favorite }); }}
+          className={cx('-my-1 -mr-1 shrink-0 rounded p-1 transition', p.favorite ? 'text-warn' : 'text-faint opacity-60 hover:text-warn hover:opacity-100')}>
+          <Star size={14} fill={p.favorite ? 'currentColor' : 'none'} />
+        </button>
       </div>
       <p className="line-clamp-2 min-h-9 text-xs text-muted">{p.description}</p>
       <div className="flex items-center gap-3 text-[11px] text-muted">

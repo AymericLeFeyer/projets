@@ -6,6 +6,9 @@ import { STATUSES, STATUS_HINT, STATUS_LABEL, type Item, type Project, type Stat
 import { useItemActions } from '@/lib/queries';
 import { dayLabel, isLate, quickDates } from '@/lib/dates';
 
+/** La touche de raccourci : ⌘ sur Mac, Ctrl ailleurs (les deux marchent partout). */
+const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+
 /** La case : cocher = fait ; « en cours » se voit à son point. */
 export function StatusBox({ item, onToggle }: { item: Item; onToggle: () => void }) {
   const done = item.status === 'fait';
@@ -96,7 +99,7 @@ export function QuickAdd({ projectId, projects, parentId, allowStory, placeholde
           <Plus size={14} /> Ajouter
         </button>
       </div>
-      {/* le contexte : apparaît dès qu'on tape un titre (Tab pour y aller, ⌘ + Entrée pour ajouter) */}
+      {/* le contexte : apparaît dès qu'on tape un titre (Tab pour y aller, Ctrl / ⌘ + Entrée pour ajouter) */}
       {(title.trim() || description) && (
         <textarea ref={descRef} value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={20_000}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }}
@@ -112,7 +115,7 @@ export function QuickAdd({ projectId, projects, parentId, allowStory, placeholde
           <Chip key={d.value} on={date === d.value} onClick={() => setDate((x) => (x === d.value ? null : d.value))}><CalendarDays size={11} /> {d.label}</Chip>
         ))}
         {!story && date && <span className="text-[11px] text-muted">→ ira aussi dans Todo</span>}
-        {title.trim() && <span className="ml-auto hidden text-[11px] text-muted sm:inline">Entrée : ajouter · Tab : description · ⌘ + Entrée depuis la description</span>}
+        {title.trim() && <span className="ml-auto hidden text-[11px] text-muted sm:inline">Entrée : ajouter · Tab : description · {MOD} + Entrée depuis la description</span>}
       </div>
     </div>
   );
@@ -277,7 +280,7 @@ function Reply({ text, setText, pending, placeholder, onSend, primary = 'Envoyer
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="btn btn-primary" disabled={!text.trim() || pending} onClick={onSend}>{primary}</button>
         {secondary && <button type="button" className="btn" disabled={!text.trim() || pending} onClick={secondary.onClick}>{secondary.label}</button>}
-        <span className="ml-auto text-[11px] text-faint">⌘ + Entrée</span>
+        <span className="ml-auto text-[11px] text-faint">{MOD} + Entrée</span>
       </div>
     </div>
   );
