@@ -54,6 +54,8 @@ export interface ProjectSummary extends Project {
   check: number;
   /** à vérifier seulement : des questions pour Aymeric */
   verify: number;
+  /** à valider seulement : c'est fait, Aymeric regarde avant de passer en fait */
+  validate: number;
   done: number;
   stories: number;
 }

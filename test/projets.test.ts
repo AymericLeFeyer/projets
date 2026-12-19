@@ -168,6 +168,24 @@ test('à vérifier : un agent pose ses questions, Aymeric répond et la remet à
   assert.equal(listed.comments.length, 2);
 });
 
+test('les quatre filtres de la page Projets : à faire, en cours, à vérifier, à valider ont chacun leur compteur', async () => {
+  const project = await call('POST', '/api/projects', { name: 'Filtres' }) as ProjectSummary;
+  const summary = async () => (await call('GET', '/api/projects') as ProjectSummary[]).find((p) => p.id === project.id)!;
+  const counts = async () => { const s = await summary(); return [s.open, s.doing, s.verify, s.validate]; };
+  assert.deepEqual(await counts(), [0, 0, 0, 0]);
+  const t = await call('POST', '/api/items', { projectId: project.id, title: 'Une tâche' }) as Item;
+  assert.deepEqual(await counts(), [1, 0, 0, 0]);
+  await call('PATCH', `/api/items/${t.id}`, { status: 'en_cours' });
+  assert.deepEqual(await counts(), [0, 1, 0, 0]);
+  await call('PATCH', `/api/items/${t.id}`, { status: 'a_verifier' });
+  assert.deepEqual(await counts(), [0, 0, 1, 0]);
+  await call('PATCH', `/api/items/${t.id}`, { status: 'a_valider' });
+  assert.deepEqual(await counts(), [0, 0, 0, 1], '« à valider » ne compte pas dans « à vérifier »');
+  assert.equal((await summary()).check, 1, 'le badge « pour toi » compte toujours les deux');
+  await call('PATCH', `/api/items/${t.id}`, { status: 'fait' });
+  assert.deepEqual(await counts(), [0, 0, 0, 0]);
+});
+
 test('le statut d’une story suit ses tâches : à vérifier > en cours > toutes faites > à faire', async () => {
   const story = await call('POST', '/api/items', { projectId: 'people', title: 'Refonte', kind: 'story' }) as Item;
   const a = await call('POST', '/api/items', { projectId: 'people', title: 'A', parentId: story.id }) as Item;

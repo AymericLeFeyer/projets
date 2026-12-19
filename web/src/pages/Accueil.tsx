@@ -1,8 +1,8 @@
 // Tous les projets (les favoris en tête), et la saisie rapide d'une idée dans n'importe lequel.
-// Deux filtres combinables (gardés dans l'adresse) : les projets avec une tâche à vérifier, avec une tâche à faire.
+// Quatre filtres combinables (gardés dans l'adresse) : les projets avec une tâche à faire, en cours, à vérifier, à valider.
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Archive, CircleDot, FolderPlus, Layers, MessageCircleQuestion, Star, X } from 'lucide-react';
+import { Archive, CircleCheckBig, CircleDot, FolderPlus, Layers, LoaderCircle, MessageCircleQuestion, Star, X } from 'lucide-react';
 import { Empty, PageHeader, Panel, cx } from 'vibe-design';
 import type { ProjectSummary } from '@shared/types';
 import { useProjectActions, useProjects } from '@/lib/queries';
@@ -15,14 +15,14 @@ export function Accueil() {
   const [params, setParams] = useSearchParams();
   if (!projects) return <Empty>Chargement…</Empty>;
   const all = projects.filter((p) => !p.archived), archived = projects.filter((p) => p.archived);
-  const onlyVerify = params.has('verifier'), onlyTodo = params.has('afaire'), filtering = onlyVerify || onlyTodo;
-  const live = all.filter((p) => (!onlyVerify || p.verify > 0) && (!onlyTodo || p.open > 0));
+  const active = FILTERS.filter((f) => params.has(f.key)), filtering = active.length > 0;
+  const live = all.filter((p) => active.every((f) => f.count(p) > 0));
   const toggle = (key: string) => setParams((prev) => {
     const next = new URLSearchParams(prev);
     if (next.has(key)) next.delete(key); else next.set(key, '1');
     return next;
   }, { replace: true });
-  const clear = () => setParams((prev) => { const next = new URLSearchParams(prev); next.delete('verifier'); next.delete('afaire'); return next; }, { replace: true });
+  const clear = () => setParams((prev) => { const next = new URLSearchParams(prev); for (const f of FILTERS) next.delete(f.key); return next; }, { replace: true });
 
   return (
     <div className="flex flex-col gap-5">
@@ -32,17 +32,17 @@ export function Accueil() {
       </Panel>
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrer les projets">
-        <span className="label mr-1">Filtrer</span>
-        <FilterToggle on={onlyVerify} onClick={() => toggle('verifier')} icon={<MessageCircleQuestion size={13} />}
-          label="Une tâche à vérifier" count={all.filter((p) => p.verify > 0).length} />
-        <FilterToggle on={onlyTodo} onClick={() => toggle('afaire')} icon={<CircleDot size={13} />}
-          label="Une tâche à faire" count={all.filter((p) => p.open > 0).length} />
+        <span className="label mr-1">Avec une tâche</span>
+        {FILTERS.map((f) => (
+          <FilterToggle key={f.key} on={params.has(f.key)} onClick={() => toggle(f.key)} icon={f.icon}
+            label={f.label} count={all.filter((p) => f.count(p) > 0).length} />
+        ))}
         {filtering && <button type="button" className="btn" onClick={clear}><X size={13} /> Tout afficher</button>}
       </div>
 
       {filtering && live.length === 0 ? (
         <Empty>
-          Aucun projet {onlyVerify && onlyTodo ? 'n’a à la fois une tâche à vérifier et une tâche à faire' : onlyVerify ? 'n’a de tâche à vérifier' : 'n’a de tâche à faire'}.
+          Aucun projet n’a {active.length > 1 ? 'à la fois ' : ''}{listing(active.map((f) => `une tâche ${f.label.toLowerCase()}`))}.
         </Empty>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -61,9 +61,22 @@ export function Accueil() {
   );
 }
 
+/** Dans l'ordre du travail : à faire, en cours, à vérifier (des questions pour Aymeric), à valider (fait, à regarder). */
+const FILTERS: { key: string; label: string; icon: ReactNode; count: (p: ProjectSummary) => number }[] = [
+  { key: 'afaire', label: 'À faire', icon: <CircleDot size={13} />, count: (p) => p.open },
+  { key: 'encours', label: 'En cours', icon: <LoaderCircle size={13} />, count: (p) => p.doing },
+  { key: 'verifier', label: 'À vérifier', icon: <MessageCircleQuestion size={13} />, count: (p) => p.verify },
+  { key: 'valider', label: 'À valider', icon: <CircleCheckBig size={13} />, count: (p) => p.validate },
+];
+
+/** « a », « a et b », « a, b et c » */
+function listing(words: string[]) {
+  return words.length > 1 ? `${words.slice(0, -1).join(', ')} et ${words.at(-1)}` : words[0];
+}
+
 function FilterToggle({ on, onClick, icon, label, count }: { on: boolean; onClick: () => void; icon: ReactNode; label: string; count: number }) {
   return (
-    <button type="button" aria-pressed={on} onClick={onClick} title={on ? 'Retirer ce filtre' : `N’afficher que les projets avec ${label.toLowerCase()}`}
+    <button type="button" aria-pressed={on} onClick={onClick} title={on ? 'Retirer ce filtre' : `N’afficher que les projets avec une tâche ${label.toLowerCase()}`}
       className={cx('btn', on && 'btn-primary')}>
       {icon} {label}
       <span className={cx('num rounded-full px-1.5 text-[10px]', on ? 'bg-hud/20' : 'bg-line text-muted')}>{count}</span>
