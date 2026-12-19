@@ -153,6 +153,8 @@ test('à vérifier : un agent pose ses questions, Aymeric répond et la remet à
   assert.equal(asked.status, 'a_verifier');
   assert.equal(asked.comments.length, 1);
   assert.equal(asked.comments[0]!.author, 'Développeur');
+  const asking = (await call('GET', '/api/projects') as ProjectSummary[]).find((p) => p.id === 'todo')!;
+  assert.equal(asking.verify, 1, 'le filtre « à vérifier » de la page Projets la compte');
   await pull();
   assert.equal(((await call('GET', `/api/items/${t.id}`)) as Item).status, 'a_verifier', 'la synchro ne la remet pas à faire');
   assert.equal([...tasks.values()].find((x) => x.externalId === `projets:${t.id}`)!.completedAt, null);
@@ -161,6 +163,7 @@ test('à vérifier : un agent pose ses questions, Aymeric répond et la remet à
   assert.deepEqual(answered.comments.map((c) => c.author), ['Développeur', 'Aymeric']);
   const summary = (await call('GET', '/api/projects') as ProjectSummary[]).find((p) => p.id === 'todo')!;
   assert.equal(summary.check, 0);
+  assert.equal(summary.verify, 0);
   const listed = (await call('GET', '/api/items?project=todo&status=open') as Item[]).find((i) => i.id === t.id)!;
   assert.equal(listed.comments.length, 2);
 });

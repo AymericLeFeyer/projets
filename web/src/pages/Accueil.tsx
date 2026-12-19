@@ -1,7 +1,8 @@
 // Tous les projets (les favoris en tête), et la saisie rapide d'une idée dans n'importe lequel.
-import { useState } from 'react';
-import { Link } from 'react-router';
-import { Archive, FolderPlus, Layers, Star } from 'lucide-react';
+// Deux filtres combinables (gardés dans l'adresse) : les projets avec une tâche à vérifier, avec une tâche à faire.
+import { useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { Archive, CircleDot, FolderPlus, Layers, MessageCircleQuestion, Star, X } from 'lucide-react';
 import { Empty, PageHeader, Panel, cx } from 'vibe-design';
 import type { ProjectSummary } from '@shared/types';
 import { useProjectActions, useProjects } from '@/lib/queries';
@@ -11,28 +12,62 @@ import { SyncChip } from '@/components/SyncChip';
 export function Accueil() {
   const { data: projects } = useProjects();
   const [showArchived, setShowArchived] = useState(false);
+  const [params, setParams] = useSearchParams();
   if (!projects) return <Empty>Chargement…</Empty>;
-  const live = projects.filter((p) => !p.archived), archived = projects.filter((p) => p.archived);
+  const all = projects.filter((p) => !p.archived), archived = projects.filter((p) => p.archived);
+  const onlyVerify = params.has('verifier'), onlyTodo = params.has('afaire'), filtering = onlyVerify || onlyTodo;
+  const live = all.filter((p) => (!onlyVerify || p.verify > 0) && (!onlyTodo || p.open > 0));
+  const toggle = (key: string) => setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (next.has(key)) next.delete(key); else next.set(key, '1');
+    return next;
+  }, { replace: true });
+  const clear = () => setParams((prev) => { const next = new URLSearchParams(prev); next.delete('verifier'); next.delete('afaire'); return next; }, { replace: true });
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader kicker="Projets" title="Tous les projets" right={<SyncChip />} />
       <Panel title="Une idée, une tâche">
-        <QuickAdd projects={live} allowStory placeholder="Ex. : la bibliothèque de la salle des serveurs, à enlever" />
+        <QuickAdd projects={all} allowStory placeholder="Ex. : la bibliothèque de la salle des serveurs, à enlever" />
       </Panel>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {live.map((p) => <ProjectCard key={p.id} p={p} />)}
-        <NewProject />
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrer les projets">
+        <span className="label mr-1">Filtrer</span>
+        <FilterToggle on={onlyVerify} onClick={() => toggle('verifier')} icon={<MessageCircleQuestion size={13} />}
+          label="Une tâche à vérifier" count={all.filter((p) => p.verify > 0).length} />
+        <FilterToggle on={onlyTodo} onClick={() => toggle('afaire')} icon={<CircleDot size={13} />}
+          label="Une tâche à faire" count={all.filter((p) => p.open > 0).length} />
+        {filtering && <button type="button" className="btn" onClick={clear}><X size={13} /> Tout afficher</button>}
       </div>
 
-      {archived.length > 0 && (
+      {filtering && live.length === 0 ? (
+        <Empty>
+          Aucun projet {onlyVerify && onlyTodo ? 'n’a à la fois une tâche à vérifier et une tâche à faire' : onlyVerify ? 'n’a de tâche à vérifier' : 'n’a de tâche à faire'}.
+        </Empty>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {live.map((p) => <ProjectCard key={p.id} p={p} />)}
+          {!filtering && <NewProject />}
+        </div>
+      )}
+
+      {!filtering && archived.length > 0 && (
         <div>
           <button type="button" className="btn" onClick={() => setShowArchived((s) => !s)}><Archive size={13} /> Archivés ({archived.length})</button>
           {showArchived && <div className="mt-3 grid gap-3 opacity-70 sm:grid-cols-2 xl:grid-cols-3">{archived.map((p) => <ProjectCard key={p.id} p={p} />)}</div>}
         </div>
       )}
     </div>
+  );
+}
+
+function FilterToggle({ on, onClick, icon, label, count }: { on: boolean; onClick: () => void; icon: ReactNode; label: string; count: number }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick} title={on ? 'Retirer ce filtre' : `N’afficher que les projets avec ${label.toLowerCase()}`}
+      className={cx('btn', on && 'btn-primary')}>
+      {icon} {label}
+      <span className={cx('num rounded-full px-1.5 text-[10px]', on ? 'bg-hud/20' : 'bg-line text-muted')}>{count}</span>
+    </button>
   );
 }
 

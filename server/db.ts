@@ -45,10 +45,11 @@ export function listProjects(): ProjectSummary[] {
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'a_faire') AS open,
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'en_cours') AS doing,
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.status IN ('a_verifier', 'a_valider')) AS "check",
+      (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.status = 'a_verifier') AS verify,
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'fait') AS done,
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'story' AND i.status != 'fait') AS stories
-    FROM projects p ORDER BY p.archived, p.favorite DESC, p.position, p.name`).all() as unknown as (ProjectRow & { open: number; doing: number; check: number; done: number; stories: number })[];
-  return rows.map((r) => ({ ...toProject(r), open: r.open, doing: r.doing, check: r.check, done: r.done, stories: r.stories }));
+    FROM projects p ORDER BY p.archived, p.favorite DESC, p.position, p.name`).all() as unknown as (ProjectRow & { open: number; doing: number; check: number; verify: number; done: number; stories: number })[];
+  return rows.map((r) => ({ ...toProject(r), open: r.open, doing: r.doing, check: r.check, verify: r.verify, done: r.done, stories: r.stories }));
 }
 export function getProject(id: string): Project | null {
   const r = db.prepare('SELECT * FROM projects WHERE id = ?').get(id) as ProjectRow | undefined;
