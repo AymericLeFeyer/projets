@@ -22,6 +22,8 @@ export function launchText(project: Project, item?: Item): string {
     if (!todo.length) throw bad('Aucune tâche « à faire » dans cette story');
     return `Dans le projet « ${project.name} », dépile la story « ${item.title} » (${todo.length} tâche${todo.length > 1 ? 's' : ''}). ${RULES}`;
   }
+  // seules les tâches « à faire » partent : « à vérifier » attend ta réponse, « en cours » et « à valider » sont déjà prises
+  if (item.status !== 'a_faire') throw bad('Seule une tâche « à faire » peut être lancée');
   const story = item.parentId ? getItem(item.parentId) : null;
   return `Dans le projet « ${project.name} »${story ? `, story « ${story.title} »` : ''} : fais la tâche « ${item.title} ». ${RULES}`;
 }

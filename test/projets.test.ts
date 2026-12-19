@@ -219,11 +219,15 @@ test('« Lancer » : le Chef de projet du QG reçoit le projet, une story ou une
   await call('POST', '/api/launch', { projectId: 'lanceur', itemId: task.id });
   assert.match(talks.at(-1)!.text, /^Dans le projet « Lanceur », story « Le bouton » : fais la tâche « Poser le bouton »\. .*à vérifier/);
 
+  const waiting = await call('POST', '/api/items', { projectId: 'lanceur', title: 'Une question en attente', status: 'a_verifier' }) as Item;
+  await assert.rejects(call('POST', '/api/launch', { projectId: 'lanceur', itemId: waiting.id }), /Seule une tâche « à faire »/);
+  await call('POST', '/api/launch', { projectId: 'lanceur' });
+  assert.match(talks.at(-1)!.text, /\(1\)\./, 'une tâche à vérifier ne compte pas');
   await assert.rejects(call('POST', '/api/launch', { projectId: 'qg-aylabs', itemId: task.id }), /pas dans ce projet/);
   await call('PATCH', `/api/items/${task.id}`, { status: 'fait' });
   await assert.rejects(call('POST', '/api/launch', { projectId: 'lanceur' }), /Aucune tâche/);
   await assert.rejects(call('POST', '/api/launch', { projectId: 'lanceur', itemId: task.id }), /déjà faite/);
   const other = await call('POST', '/api/items', { projectId: 'lanceur', title: 'Celle que le QG refuse' }) as Item;
   await assert.rejects(call('POST', '/api/launch', { projectId: 'lanceur', itemId: other.id }), /QG n’a pas pris la demande : Le moteur du Mac/);
-  assert.equal(talks.length, 3);
+  assert.equal(talks.length, 4);
 });

@@ -177,7 +177,7 @@ export function ItemSheet({ item, stories, tasks = [], onOpen, onClose }: { item
         <div className="flex items-center gap-2">
           <span className="label !text-hud/80">{isStory ? <><Layers size={11} className="mr-1 inline" />Story</> : <><ListChecks size={11} className="mr-1 inline" />Tâche</>}</span>
           {item.todoId && <span className="rounded-full border border-hud/40 px-2 py-0.5 text-[10px] text-hud">dans Todo</span>}
-          {item.status !== 'fait' && <span className="ml-auto"><LaunchButton projectId={item.projectId} item={item} /></span>}
+          {(item.kind === 'story' ? item.status !== 'fait' : item.status === 'a_faire') && <span className="ml-auto"><LaunchButton projectId={item.projectId} item={item} /></span>}
           <button type="button" className={cx(item.status === 'fait' && 'ml-auto', 'text-muted hover:text-text')} onClick={close} aria-label="Fermer"><X size={18} /></button>
         </div>
 
