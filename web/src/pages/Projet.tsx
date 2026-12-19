@@ -41,12 +41,14 @@ export function Projet() {
 
 function ProjectLinks({ project, onEdit }: { project: Project; onEdit: () => void }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {project.url && <a className="btn" href={project.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} /> L’appli</a>}
-      {project.repo && <a className="btn" href={`https://github.com/${project.repo}`} target="_blank" rel="noopener noreferrer"><GitBranch size={13} /> GitHub</a>}
-      {project.folder && <span className="inline-flex items-center gap-1 text-[11px] text-muted" title="Dossier sur le Mac"><FolderGit2 size={12} /> {project.folder}</span>}
-      <button type="button" className="btn" onClick={onEdit}><Pencil size={13} /> Modifier</button>
-      <LaunchButton projectId={project.id} />
+    <div className="flex flex-col gap-1.5 sm:items-end">
+      {project.folder && <span className="inline-flex min-w-0 items-center gap-1 break-all font-mono text-[11px] text-muted" title="Dossier sur le Mac"><FolderGit2 size={12} className="shrink-0" /> {project.folder}</span>}
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        {project.url && <a className="btn" href={project.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} /> L’appli</a>}
+        {project.repo && <a className="btn" href={`https://github.com/${project.repo}`} target="_blank" rel="noopener noreferrer"><GitBranch size={13} /> GitHub</a>}
+        <button type="button" className="btn" onClick={onEdit}><Pencil size={13} /> Modifier</button>
+        <LaunchButton projectId={project.id} />
+      </div>
     </div>
   );
 }
