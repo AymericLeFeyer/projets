@@ -7,6 +7,7 @@ import type { Item, ProjectSummary } from '../shared/types.ts';
 
 interface FakeTask { id: string; title: string; notes: string | null; dueDate: string | null; completedAt: string | null; externalId: string | null; link?: string | null; tags?: string[] }
 const tasks = new Map<string, FakeTask>();
+const talks: { text: string; mode: string }[] = [];
 let n = 0;
 const fake = http.createServer((req, res) => {
   let raw = '';
@@ -36,6 +37,12 @@ const fake = http.createServer((req, res) => {
       return send(200, t);
     }
     if (m && req.method === 'DELETE') return send(tasks.delete(m[1]!) ? 204 : 404);
+    // le QG : « Lancer » parle au Chef de projet
+    if (req.method === 'POST' && url.pathname === '/api/agents/chef-projet/talk') {
+      if (String(body.text).includes('refuse')) return send(503, { error: 'Le moteur du Mac n’est pas connecté' });
+      talks.push(body as { text: string; mode: string });
+      return send(200, { ask: { id: 'a1', status: 'working' }, url: null });
+    }
     send(404, {});
   });
 });
@@ -47,6 +54,7 @@ let pull: () => Promise<void>;
 before(async () => {
   await new Promise<void>((r) => fake.listen(0, '127.0.0.1', r));
   process.env.TODO_URL = `http://127.0.0.1:${(fake.address() as AddressInfo).port}`;
+  process.env.QG_URL = process.env.TODO_URL;
   process.env.PUBLIC_URL = 'https://projets.test';
   delete process.env.NO_SYNC;
   const { routes } = await import('../server/http.ts');
@@ -195,4 +203,27 @@ test('un projet en favori passe en tête de la liste, et y reste après une autr
   await call('PATCH', `/api/projects/${last.id}`, { favorite: false });
   const reset = await call('GET', '/api/projects') as ProjectSummary[];
   assert.notEqual(reset[0]!.id, last.id);
+});
+
+test('« Lancer » : le Chef de projet du QG reçoit le projet, une story ou une seule tâche', async () => {
+  await call('POST', '/api/projects', { name: 'Lanceur' });
+  const story = await call('POST', '/api/items', { projectId: 'lanceur', kind: 'story', title: 'Le bouton' }) as Item;
+  const task = await call('POST', '/api/items', { projectId: 'lanceur', parentId: story.id, title: 'Poser le bouton' }) as Item;
+  await call('POST', '/api/items', { projectId: 'lanceur', title: 'Déjà faite', status: 'fait' });
+
+  await call('POST', '/api/launch', { projectId: 'lanceur' });
+  assert.equal(talks.at(-1)!.mode, 'reply');
+  assert.match(talks.at(-1)!.text, /^Dans le projet « Lanceur », dépile toutes les tâches « à faire » de toutes les stories \(1\)\./);
+  await call('POST', '/api/launch', { projectId: 'lanceur', itemId: story.id });
+  assert.match(talks.at(-1)!.text, /dépile la story « Le bouton » \(1 tâche\)/);
+  await call('POST', '/api/launch', { projectId: 'lanceur', itemId: task.id });
+  assert.match(talks.at(-1)!.text, /^Dans le projet « Lanceur », story « Le bouton » : fais la tâche « Poser le bouton »\. .*à vérifier/);
+
+  await assert.rejects(call('POST', '/api/launch', { projectId: 'qg-aylabs', itemId: task.id }), /pas dans ce projet/);
+  await call('PATCH', `/api/items/${task.id}`, { status: 'fait' });
+  await assert.rejects(call('POST', '/api/launch', { projectId: 'lanceur' }), /Aucune tâche/);
+  await assert.rejects(call('POST', '/api/launch', { projectId: 'lanceur', itemId: task.id }), /déjà faite/);
+  const other = await call('POST', '/api/items', { projectId: 'lanceur', title: 'Celle que le QG refuse' }) as Item;
+  await assert.rejects(call('POST', '/api/launch', { projectId: 'lanceur', itemId: other.id }), /QG n’a pas pris la demande : Le moteur du Mac/);
+  assert.equal(talks.length, 3);
 });

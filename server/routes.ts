@@ -6,6 +6,7 @@ import {
   addComment, deleteItem, getItem, getProject, listItems, listProjects, newId, nextItemPosition, nextProjectPosition, saveItem, saveProject,
 } from './db.ts';
 import { forget, pullSoon, push, state } from './todo.ts';
+import { launchText, sendToQg } from './qg.ts';
 import { STATUSES, type Item, type Project } from '../shared/types.ts';
 
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ').nullable();
@@ -128,6 +129,18 @@ route('POST', '/api/items/:id/comments', async ({ params, body }) => {
     return push(saveItem({ ...cur, status: f.status, doneAt: f.status === 'fait' ? (cur.doneAt ?? now) : null, updatedAt: now }));
   }
   return getItem(cur.id)!;
+});
+
+// ── lancer le travail : le Chef de projet du QG prend la main ──
+/** `{projectId}` : toutes les tâches à faire du projet ; `{projectId, itemId}` : cette tâche (ou cette story) seulement. */
+route('POST', '/api/launch', async ({ body }) => {
+  const f = fields({ projectId: z.string().min(1).max(80), itemId: z.string().max(80).nullable().default(null) }, body);
+  const project = getProject(f.projectId!);
+  if (!project) throw bad('Projet inconnu');
+  const item = f.itemId ? getItem(f.itemId) : undefined;
+  if (f.itemId && (!item || item.projectId !== project.id)) throw bad('Cette tâche n’est pas dans ce projet');
+  const text = launchText(project, item ?? undefined);
+  return { ...(await sendToQg(text)), text };
 });
 
 // ── liaison avec Todo ──

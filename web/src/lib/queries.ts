@@ -36,3 +36,15 @@ export function useProjectActions() {
   const update = useMutation({ mutationFn: ({ id, ...patch }: Partial<Project> & { id: string }) => api<Project>(`/api/projects/${id}`, 'PATCH', patch), onSuccess: refresh, onError });
   return { create, update };
 }
+
+/** « Lancer » : le Chef de projet du QG prend le projet, la story ou la tâche ; la suite se lit dans le QG. */
+export function useLaunch() {
+  return useMutation({
+    mutationFn: (l: { projectId: string; itemId?: string }) => api<{ sent: true; text: string }>('/api/launch', 'POST', l),
+    onSuccess: () => toast.success('Le Chef de projet a la demande : il la confie au Développeur', {
+      description: 'L’échange se suit dans le QG ; les tâches passeront « à valider » ou « à vérifier ».',
+      action: { label: 'Ouvrir le QG', onClick: () => window.open('https://qg.lefeyer.fr', '_blank', 'noopener') },
+    }),
+    onError: (e: Error) => toast.error(e.message),
+  });
+}

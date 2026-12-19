@@ -5,7 +5,7 @@ import { ArrowLeft, ExternalLink, FolderGit2, GitBranch, Pencil } from 'lucide-r
 import { Empty, Notice, PageHeader, Panel, cx } from 'vibe-design';
 import type { Project } from '@shared/types';
 import { useProject, useProjectActions } from '@/lib/queries';
-import { ItemSheet, QuickAdd } from '@/components/items';
+import { ItemSheet, LaunchButton, QuickAdd } from '@/components/items';
 import { Board } from '@/components/Board';
 
 export function Projet() {
@@ -46,6 +46,7 @@ function ProjectLinks({ project, onEdit }: { project: Project; onEdit: () => voi
       {project.repo && <a className="btn" href={`https://github.com/${project.repo}`} target="_blank" rel="noopener noreferrer"><GitBranch size={13} /> GitHub</a>}
       {project.folder && <span className="inline-flex items-center gap-1 text-[11px] text-muted" title="Dossier sur le Mac"><FolderGit2 size={12} /> {project.folder}</span>}
       <button type="button" className="btn" onClick={onEdit}><Pencil size={13} /> Modifier</button>
+      <LaunchButton projectId={project.id} />
     </div>
   );
 }

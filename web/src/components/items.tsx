@@ -1,13 +1,28 @@
 // Les briques des tâches : ligne, saisie rapide, fiche.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, Check, CircleDot, CircleHelp, Layers, ListChecks, Plus, Trash2, X } from 'lucide-react';
+import { CalendarDays, Check, CircleDot, CircleHelp, Layers, ListChecks, Plus, Rocket, Trash2, X } from 'lucide-react';
 import { Segmented, cx } from 'vibe-design';
 import { STATUSES, STATUS_HINT, STATUS_LABEL, type Item, type Project, type Status } from '@shared/types';
-import { useItemActions } from '@/lib/queries';
+import { useItemActions, useLaunch } from '@/lib/queries';
 import { dayLabel, isLate, quickDates } from '@/lib/dates';
 
 /** La touche de raccourci : ⌘ sur Mac, Ctrl ailleurs (les deux marchent partout). */
 const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+
+/**
+ * « Lancer » : sans `item`, toutes les tâches à faire du projet ; avec, cette tâche (ou cette story) seulement.
+ * Le Chef de projet du QG la reçoit et la confie au Développeur. Une confirmation d'abord : ça lance un vrai travail.
+ */
+export function LaunchButton({ projectId, item, label = 'Lancer' }: { projectId: string; item?: Item; label?: string }) {
+  const launch = useLaunch();
+  const what = !item ? 'toutes les tâches « à faire » de ce projet' : item.kind === 'story' ? 'les tâches « à faire » de cette story' : 'cette tâche';
+  const go = () => { if (window.confirm(`Confier ${what} au Chef de projet du QG ?`)) launch.mutate({ projectId, ...(item ? { itemId: item.id } : {}) }); };
+  return (
+    <button type="button" className="btn" onClick={go} disabled={launch.isPending} title={`Le Chef de projet du QG prend ${what} et les confie au Développeur`}>
+      <Rocket size={13} /> {launch.isPending ? 'Envoi…' : label}
+    </button>
+  );
+}
 
 /** La case : cocher = fait ; « en cours » se voit à son point. */
 export function StatusBox({ item, onToggle }: { item: Item; onToggle: () => void }) {
@@ -162,7 +177,8 @@ export function ItemSheet({ item, stories, tasks = [], onOpen, onClose }: { item
         <div className="flex items-center gap-2">
           <span className="label !text-hud/80">{isStory ? <><Layers size={11} className="mr-1 inline" />Story</> : <><ListChecks size={11} className="mr-1 inline" />Tâche</>}</span>
           {item.todoId && <span className="rounded-full border border-hud/40 px-2 py-0.5 text-[10px] text-hud">dans Todo</span>}
-          <button type="button" className="ml-auto text-muted hover:text-text" onClick={close} aria-label="Fermer"><X size={18} /></button>
+          {item.status !== 'fait' && <span className="ml-auto"><LaunchButton projectId={item.projectId} item={item} /></span>}
+          <button type="button" className={cx(item.status === 'fait' && 'ml-auto', 'text-muted hover:text-text')} onClick={close} aria-label="Fermer"><X size={18} /></button>
         </div>
 
         <textarea value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveText} rows={2} aria-label="Titre" maxLength={300}

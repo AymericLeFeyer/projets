@@ -14,6 +14,8 @@ export const PUBLIC_URL = (process.env.PUBLIC_URL || 'https://projects.lefeyer.f
 /** Todo, vu depuis le serveur (IP locale entre services du homelab). */
 export const TODO_URL = (process.env.TODO_URL || 'http://192.168.68.87:3333').replace(/\/$/, '');
 export const TODO_API_KEY = process.env.TODO_API_KEY || '';
+/** Le QG, vu depuis le serveur : « Lancer » y envoie une demande au Chef de projet. */
+export const QG_URL = (process.env.QG_URL || 'http://192.168.68.87:3280').replace(/\/$/, '');
 /** Pas de synchro avec Todo (tests). */
 export const NO_SYNC = process.env.NO_SYNC === '1';
 
