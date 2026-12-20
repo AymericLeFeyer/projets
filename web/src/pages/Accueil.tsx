@@ -1,22 +1,26 @@
-// Tous les projets (les favoris en tête), et la saisie rapide d'une idée dans n'importe lequel.
+// Tous les projets (les favoris en tête), avec une recherche par nom (sans accents ni casse, en direct).
+// L'ajout d'une tâche se fait depuis la page d'un projet.
 // Quatre filtres combinables (gardés dans l'adresse) : les projets avec une tâche à faire, en cours, à vérifier, à valider.
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Archive, CircleCheckBig, CircleDot, FolderPlus, Layers, LoaderCircle, MessageCircleQuestion, Star, X } from 'lucide-react';
+import { Archive, CircleCheckBig, CircleDot, FolderPlus, Layers, LoaderCircle, MessageCircleQuestion, Search, Star, X } from 'lucide-react';
 import { Empty, PageHeader, Panel, cx } from 'vibe-design';
 import type { ProjectSummary } from '@shared/types';
 import { useProjectActions, useProjects } from '@/lib/queries';
-import { QuickAdd } from '@/components/items';
 import { SyncChip } from '@/components/SyncChip';
 
 export function Accueil() {
   const { data: projects } = useProjects();
   const [showArchived, setShowArchived] = useState(false);
   const [params, setParams] = useSearchParams();
+  const [query, setQuery] = useState('');
   if (!projects) return <Empty>Chargement…</Empty>;
-  const all = projects.filter((p) => !p.archived), archived = projects.filter((p) => p.archived);
+  const all = projects.filter((p) => !p.archived);
+  const q = fold(query.trim()), searching = q.length > 0;
+  const matches = (p: ProjectSummary) => !searching || fold(p.name).includes(q);
+  const archived = projects.filter((p) => p.archived && matches(p));
   const active = FILTERS.filter((f) => params.has(f.key)), filtering = active.length > 0;
-  const live = all.filter((p) => active.every((f) => f.count(p) > 0));
+  const live = all.filter((p) => matches(p) && active.every((f) => f.count(p) > 0));
   const toggle = (key: string) => setParams((prev) => {
     const next = new URLSearchParams(prev);
     if (next.has(key)) next.delete(key); else next.set(key, '1');
@@ -27,8 +31,15 @@ export function Accueil() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader kicker="Projets" title="Tous les projets" right={<SyncChip />} />
-      <Panel title="Une idée, une tâche">
-        <QuickAdd projects={all} allowStory placeholder="Ex. : la bibliothèque de la salle des serveurs, à enlever" />
+      <Panel>
+        <div className="relative">
+          <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+          <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Chercher un projet…"
+            onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); }}
+            aria-label="Chercher un projet par son nom" className="h-10 w-full pr-9 pl-9 text-sm" />
+          {query && <button type="button" onClick={() => setQuery('')} title="Effacer la recherche" aria-label="Effacer la recherche"
+            className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted hover:text-text"><X size={14} /></button>}
+        </div>
       </Panel>
 
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrer les projets">
@@ -40,14 +51,15 @@ export function Accueil() {
         {filtering && <button type="button" className="btn" onClick={clear}><X size={13} /> Tout afficher</button>}
       </div>
 
-      {filtering && live.length === 0 ? (
+      {(filtering || searching) && live.length === 0 ? (
         <Empty>
-          Aucun projet n’a {active.length > 1 ? 'à la fois ' : ''}{listing(active.map((f) => `une tâche ${f.label.toLowerCase()}`))}.
+          Aucun projet{searching ? <> dont le nom contient « {query.trim()} »</> : ''}
+          {filtering ? <> {searching ? 'et qui a' : 'n’a'} {active.length > 1 ? 'à la fois ' : ''}{listing(active.map((f) => `une tâche ${f.label.toLowerCase()}`))}</> : ''}.
         </Empty>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {live.map((p) => <ProjectCard key={p.id} p={p} />)}
-          {!filtering && <NewProject />}
+          {!filtering && !searching && <NewProject />}
         </div>
       )}
 
@@ -68,6 +80,11 @@ const FILTERS: { key: string; label: string; icon: ReactNode; count: (p: Project
   { key: 'verifier', label: 'À vérifier', icon: <MessageCircleQuestion size={13} />, count: (p) => p.verify },
   { key: 'valider', label: 'À valider', icon: <CircleCheckBig size={13} />, count: (p) => p.validate },
 ];
+
+/** Pour comparer sans accents ni casse : « Équipe » → « equipe ». */
+function fold(s: string) {
+  return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
 
 /** « a », « a et b », « a, b et c » */
 function listing(words: string[]) {
