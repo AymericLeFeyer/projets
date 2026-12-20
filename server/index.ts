@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db } from './db.ts';
-import { routes, readBody, HttpError, notFound } from './http.ts';
+import { routes, readBody, HttpError, notFound, Raw } from './http.ts';
 import { PORT, HOST, PUBLIC_URL, DATA_DIR, TODO_URL } from './config.ts';
 import { startSync } from './todo.ts';
 import './routes.ts';
@@ -65,6 +65,10 @@ async function handle(req: IncomingMessage, res: ServerResponse, url: URL, send:
       if (!m) continue;
       const body = ['POST', 'PUT', 'PATCH'].includes(method) ? await readBody(req) : {};
       const out = await r.handler({ params: { ...m.groups }, body, query: url.searchParams });
+      if (out instanceof Raw) {
+        res.writeHead(200, { 'content-type': out.type, 'content-length': String(out.data.length), ...out.headers });
+        return void res.end(method === 'HEAD' ? undefined : out.data);
+      }
       return send(200, out ?? { ok: true });
     }
     throw notFound();

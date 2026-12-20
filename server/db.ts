@@ -26,6 +26,11 @@ const MIGRATIONS = [
    );
    CREATE INDEX idx_comments_item ON comments (item_id, at);`,
   `ALTER TABLE projects ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;`,
+  // l'image glissée sur un projet (elle remplace l'icône du site) ; l'icône de chaque site, gardée en cache
+  `CREATE TABLE project_icons (
+     project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, type TEXT NOT NULL, data BLOB NOT NULL, at TEXT NOT NULL
+   );
+   CREATE TABLE site_icons (url TEXT PRIMARY KEY, type TEXT, data BLOB, fetched_at TEXT NOT NULL);`,
 ];
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 for (let v = version; v < MIGRATIONS.length; v++) {
@@ -34,14 +39,16 @@ for (let v = version; v < MIGRATIONS.length; v++) {
 }
 
 // ── projets ──
-interface ProjectRow { id: string; name: string; description: string; color: string; folder: string | null; repo: string | null; url: string | null; archived: number; favorite: number; position: number; created_at: string }
+interface ProjectRow { id: string; name: string; description: string; color: string; folder: string | null; repo: string | null; url: string | null; archived: number; favorite: number; position: number; created_at: string; icon_at: string | null }
 const toProject = (r: ProjectRow): Project => ({
   id: r.id, name: r.name, description: r.description, color: r.color, folder: r.folder, repo: r.repo, url: r.url,
-  archived: !!r.archived, favorite: !!r.favorite, position: r.position, createdAt: r.created_at,
+  archived: !!r.archived, favorite: !!r.favorite, position: r.position, createdAt: r.created_at, iconAt: r.icon_at ?? null,
 });
 
+const ICON_AT = '(SELECT at FROM project_icons pi WHERE pi.project_id = p.id) AS icon_at';
+
 export function listProjects(): ProjectSummary[] {
-  const rows = db.prepare(`SELECT p.*,
+  const rows = db.prepare(`SELECT p.*, ${ICON_AT},
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'a_faire') AS open,
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'tache' AND i.status = 'en_cours') AS doing,
       (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.status IN ('a_verifier', 'a_valider')) AS "check",
@@ -53,16 +60,40 @@ export function listProjects(): ProjectSummary[] {
   return rows.map((r) => ({ ...toProject(r), open: r.open, doing: r.doing, check: r.check, verify: r.verify, validate: r.validate, done: r.done, stories: r.stories }));
 }
 export function getProject(id: string): Project | null {
-  const r = db.prepare('SELECT * FROM projects WHERE id = ?').get(id) as ProjectRow | undefined;
+  const r = db.prepare(`SELECT p.*, ${ICON_AT} FROM projects p WHERE p.id = ?`).get(id) as ProjectRow | undefined;
   return r ? toProject(r) : null;
 }
-export function saveProject(p: Project): Project {
+export function saveProject(p: Omit<Project, 'iconAt'>): Project {
   db.prepare(`INSERT INTO projects (id, name, description, color, folder, repo, url, archived, favorite, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, color = excluded.color, folder = excluded.folder,
       repo = excluded.repo, url = excluded.url, archived = excluded.archived, favorite = excluded.favorite, position = excluded.position`)
     .run(p.id, p.name, p.description, p.color, p.folder, p.repo, p.url, p.archived ? 1 : 0, p.favorite ? 1 : 0, p.position, p.createdAt);
   return getProject(p.id)!;
 }
+// ── icônes : l'image glissée sur un projet, et le cache des icônes de sites ──
+export interface Icon { type: string; data: Uint8Array }
+export function getProjectIcon(projectId: string): Icon | null {
+  const r = db.prepare('SELECT type, data FROM project_icons WHERE project_id = ?').get(projectId) as { type: string; data: Uint8Array } | undefined;
+  return r ? { type: r.type, data: r.data } : null;
+}
+export function setProjectIcon(projectId: string, icon: Icon): void {
+  db.prepare(`INSERT INTO project_icons (project_id, type, data, at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(project_id) DO UPDATE SET type = excluded.type, data = excluded.data, at = excluded.at`).run(projectId, icon.type, icon.data, new Date().toISOString());
+}
+export const removeProjectIcon = (projectId: string): void => { db.prepare('DELETE FROM project_icons WHERE project_id = ?').run(projectId); };
+
+export interface CachedSiteIcon { icon: Icon | null; fetchedAt: string }
+export function getSiteIcon(url: string): CachedSiteIcon | null {
+  const r = db.prepare('SELECT type, data, fetched_at FROM site_icons WHERE url = ?').get(url) as { type: string | null; data: Uint8Array | null; fetched_at: string } | undefined;
+  if (!r) return null;
+  return { icon: r.type && r.data ? { type: r.type, data: r.data } : null, fetchedAt: r.fetched_at };
+}
+export function setSiteIcon(url: string, icon: Icon | null): void {
+  db.prepare(`INSERT INTO site_icons (url, type, data, fetched_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(url) DO UPDATE SET type = excluded.type, data = excluded.data, fetched_at = excluded.fetched_at`)
+    .run(url, icon?.type ?? null, icon?.data ?? null, new Date().toISOString());
+}
+
 export const nextProjectPosition = (): number =>
   ((db.prepare('SELECT MAX(position) AS m FROM projects').get() as { m: number | null }).m ?? 0) + 1024;
 

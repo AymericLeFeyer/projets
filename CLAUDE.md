@@ -13,7 +13,10 @@ Gestionnaire de projets simple (pas une usine à gaz) : projets → stories → 
 - Todo a été étendu pour ça : champ `link`, filtre `?external=<préfixe>` (`~/Git/todo`, migration 003).
 
 ## API
-`GET/POST /api/projects`, `GET/PATCH /api/projects/:id`, `GET /api/items?project=&status=open|done|all&kind=`, `GET/PATCH/DELETE /api/items/:id`, `POST /api/items`, `GET/POST /api/sync`, `POST /api/launch {projectId, itemId?}`. Pas d'auth : Pangolin (projects.lefeyer.fr) ou réseau local.
+`GET/POST /api/projects`, `GET/PATCH /api/projects/:id`, `GET /api/items?project=&status=open|done|all&kind=`, `GET/PATCH/DELETE /api/items/:id`, `POST /api/items`, `GET/POST /api/sync`, `POST /api/launch {projectId, itemId?}`, `GET/PUT/DELETE /api/projects/:id/icon`. Pas d'auth : Pangolin (projects.lefeyer.fr) ou réseau local.
+
+## Icônes des projets (`server/icons.ts`, `web/src/components/ProjectIcon.tsx`)
+Chaque projet montre l'icône de son site : le serveur lit la page d'accueil de `url` (`<link rel=icon>` : SVG d'abord, puis la plus grande, puis apple-touch-icon, sinon `/favicon.ico`) et la garde en base (`site_icons`, relue chaque semaine, 1 h après un échec). Une image glissée sur la carte ou l'icône de la page projet (PNG/JPG/SVG, 1 Mo, recadrée en carré dans le navigateur) la remplace (`project_icons`) ; « Retirer l'image » rend celle du site. Ni site ni image : 404, l'interface montre une icône neutre à la couleur du projet.
 
 ## « Lancer » (`server/qg.ts`)
 Bouton sur un projet (toutes ses tâches à faire), une story ou une tâche : `POST /api/launch` → `POST <QG_URL>/api/agents/chef-projet/talk` (mode `reply`, IP locale `http://192.168.68.87:3280`, sans en-tête Origin). Le Chef de projet répond puis passe la main au Développeur ; on n'attend que 8 s (refus immédiat = erreur affichée), la suite se lit dans le QG.

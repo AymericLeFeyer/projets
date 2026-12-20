@@ -1,12 +1,13 @@
 // Un projet : la saisie rapide, puis le tableau en 4 colonnes (à faire, en cours, à vérifier, fait), stories et tâches mêlées.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { ArrowLeft, ExternalLink, FolderGit2, GitBranch, Pencil } from 'lucide-react';
+import { ArrowLeft, ExternalLink, FolderGit2, GitBranch, ImageOff, ImageUp, Pencil } from 'lucide-react';
 import { Empty, Notice, PageHeader, Panel, cx } from 'vibe-design';
-import type { Project } from '@shared/types';
+import { ICON_TYPES, type Project } from '@shared/types';
 import { useProject, useProjectActions } from '@/lib/queries';
 import { ItemSheet, LaunchButton, QuickAdd } from '@/components/items';
 import { Board } from '@/components/Board';
+import { DropHint, ProjectIcon, useIconDrop } from '@/components/ProjectIcon';
 
 export function Projet() {
   const { id = '' } = useParams();
@@ -26,7 +27,7 @@ export function Projet() {
     <div className="flex flex-col gap-5">
       <Link to="/" className="inline-flex w-fit items-center gap-1 text-xs text-muted hover:text-text"><ArrowLeft size={13} /> Tous les projets</Link>
       <PageHeader kicker={<span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: project.color }} />Projet</span>}
-        title={project.name} right={<ProjectLinks project={project} onEdit={() => setEditing(true)} />} />
+        title={<ProjectTitle project={project} />} right={<ProjectLinks project={project} onEdit={() => setEditing(true)} />} />
       {project.description && <p className="-mt-2 max-w-3xl text-sm text-muted">{project.description}</p>}
 
       <Panel><QuickAdd projectId={project.id} allowStory /></Panel>
@@ -35,6 +36,34 @@ export function Projet() {
 
       {current && <ItemSheet item={current} stories={openStories.filter((s) => s.id !== current.id)} tasks={items.filter((t) => t.parentId === current.id)} onOpen={open} onClose={() => open(null)} />}
       {editing && <ProjectSheet project={project} onClose={() => setEditing(false)} />}
+    </div>
+  );
+}
+
+/** Le nom du projet et son icône : on y glisse une image, ou on la choisit ; « Retirer l'image » rend l'icône du site. */
+function ProjectTitle({ project }: { project: Project }) {
+  const drop = useIconDrop(project.id);
+  const { removeIcon } = useProjectActions();
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <button type="button" {...drop.handlers} onClick={() => input.current?.click()} disabled={drop.pending}
+        title="Glisse une image ici (PNG, JPG ou SVG, 1 Mo au plus), ou clique pour en choisir une"
+        aria-label="Changer l’icône du projet" className="relative shrink-0 rounded-lg transition hover:opacity-80">
+        <ProjectIcon project={project} size={44} />
+        <DropHint over={drop.over}><ImageUp size={16} /></DropHint>
+      </button>
+      <input ref={input} type="file" accept={ICON_TYPES.join(',')} className="hidden"
+        onChange={(e) => { void drop.upload(e.target.files?.[0]); e.target.value = ''; }} />
+      <div className="flex min-w-0 flex-col">
+        <h1 className="truncate text-2xl font-semibold text-text md:text-3xl">{project.name}</h1>
+        {project.iconAt && (
+          <button type="button" className="inline-flex w-fit items-center gap-1 text-[11px] text-muted hover:text-text" disabled={removeIcon.isPending}
+            onClick={() => removeIcon.mutate(project.id)} title={project.url ? 'Revenir à l’icône du site' : 'Revenir à l’icône neutre'}>
+            <ImageOff size={11} /> Retirer l’image
+          </button>
+        )}
+      </div>
     </div>
   );
 }

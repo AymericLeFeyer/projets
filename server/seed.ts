@@ -1,7 +1,7 @@
 // Les projets d'Aymeric au premier démarrage (un par dossier de ~/Git, hors projets tiers).
 import type { Project } from '../shared/types.ts';
 
-type Seed = Omit<Project, 'archived' | 'favorite' | 'position' | 'createdAt'>;
+type Seed = Omit<Project, 'archived' | 'favorite' | 'position' | 'createdAt' | 'iconAt'>;
 const p = (id: string, name: string, color: string, description: string, repo: string | null, url: string | null, folder = id): Seed =>
   ({ id, name, color, description, repo: repo && `AymericLeFeyer/${repo}`, url, folder: `~/Git/${folder}` });
 

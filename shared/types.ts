@@ -44,7 +44,13 @@ export interface Project {
   favorite: boolean;
   position: number;
   createdAt: string;
+  /** quand une image a été glissée sur le projet (elle remplace l'icône du site) ; null = l'icône du site */
+  iconAt: string | null;
 }
+
+/** Les images qu'on peut glisser sur un projet, et leur poids maximal. */
+export const ICON_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml'] as const;
+export const ICON_MAX_BYTES = 1024 * 1024;
 
 /** Un projet avec ses compteurs, pour les listes. */
 export interface ProjectSummary extends Project {

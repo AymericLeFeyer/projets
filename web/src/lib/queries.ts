@@ -34,7 +34,9 @@ export function useProjectActions() {
   const onError = (e: Error) => toast.error(e.message);
   const create = useMutation({ mutationFn: (p: Partial<Project> & { name: string }) => api<Project>('/api/projects', 'POST', p), onSuccess: refresh, onError });
   const update = useMutation({ mutationFn: ({ id, ...patch }: Partial<Project> & { id: string }) => api<Project>(`/api/projects/${id}`, 'PATCH', patch), onSuccess: refresh, onError });
-  return { create, update };
+  const setIcon = useMutation({ mutationFn: ({ id, image }: { id: string; image: string }) => api<Project>(`/api/projects/${id}/icon`, 'PUT', { image }), onSuccess: refresh, onError });
+  const removeIcon = useMutation({ mutationFn: (id: string) => api<Project>(`/api/projects/${id}/icon`, 'DELETE'), onSuccess: refresh, onError });
+  return { create, update, setIcon, removeIcon };
 }
 
 /** « Lancer » : le Chef de projet du QG prend le projet, la story ou la tâche ; la suite se lit dans le QG. */

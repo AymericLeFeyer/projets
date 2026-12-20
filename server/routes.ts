@@ -1,10 +1,12 @@
 // L'API : projets, tâches et stories, état de la liaison avec Todo.
 // Les agents du QG s'en servent aussi : lister les tâches ouvertes d'un projet, en ajouter, les passer « en cours » / « fait ».
 import { z } from 'zod';
-import { route, fields, parse, notFound, bad } from './http.ts';
+import { route, fields, parse, notFound, bad, Raw } from './http.ts';
 import {
-  addComment, deleteItem, getItem, getProject, listItems, listProjects, newId, nextItemPosition, nextProjectPosition, saveItem, saveProject,
+  addComment, deleteItem, getItem, getProject, getProjectIcon, listItems, listProjects, newId, nextItemPosition, nextProjectPosition,
+  removeProjectIcon, saveItem, saveProject, setProjectIcon, type Icon,
 } from './db.ts';
+import { readDataUrl, siteIcon } from './icons.ts';
 import { forget, pullSoon, push, state } from './todo.ts';
 import { launchText, sendToQg } from './qg.ts';
 import { STATUSES, type Item, type Project } from '../shared/types.ts';
@@ -51,7 +53,7 @@ route('POST', '/api/projects', ({ body }) => {
   const f = fields(PROJECT, body);
   let id = slugify(f.name!), n = 2;
   while (getProject(id)) id = `${slugify(f.name!)}-${n++}`;
-  return saveProject({ id, ...(f as Omit<Project, 'id' | 'position' | 'createdAt'>), position: nextProjectPosition(), createdAt: new Date().toISOString() });
+  return saveProject({ id, ...(f as Omit<Project, 'id' | 'position' | 'createdAt' | 'iconAt'>), position: nextProjectPosition(), createdAt: new Date().toISOString() });
 });
 
 route('GET', '/api/projects/:id', async ({ params }) => {
@@ -65,6 +67,41 @@ route('PATCH', '/api/projects/:id', ({ params, body }) => {
   const project = getProject(params.id!);
   if (!project) throw notFound();
   return saveProject({ ...project, ...fields(PROJECT, body, true) } as Project);
+});
+
+// ── l'icône d'un projet : l'image glissée, sinon celle de son site ; 404 = l'interface montre une icône neutre ──
+/** Une image ne doit jamais rien exécuter, même un SVG ouvert seul dans un onglet. */
+const iconResponse = (icon: Icon) => new Raw(icon.type, icon.data, {
+  'cache-control': 'private, max-age=3600',
+  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+});
+
+route('GET', '/api/projects/:id/icon', async ({ params }) => {
+  const project = getProject(params.id!);
+  if (!project) throw notFound();
+  const own = getProjectIcon(project.id);
+  if (own) return iconResponse(own);
+  const site = project.url ? await siteIcon(project.url) : null;
+  if (!site) throw notFound();
+  return iconResponse(site);
+});
+
+/** `{image: "data:image/png;base64,…"}` : PNG, JPG ou SVG, 1 Mo au plus (l'interface la recadre en carré avant). */
+route('PUT', '/api/projects/:id/icon', ({ params, body }) => {
+  const project = getProject(params.id!);
+  if (!project) throw notFound();
+  const icon = readDataUrl(parse(z.string().max(2_000_000, 'Image trop lourde : 1 Mo au plus'), body.image, 'image'));
+  if (typeof icon === 'string') throw bad(icon);
+  setProjectIcon(project.id, icon);
+  return getProject(project.id)!;
+});
+
+/** Retirer l'image : le projet reprend l'icône de son site. */
+route('DELETE', '/api/projects/:id/icon', ({ params }) => {
+  const project = getProject(params.id!);
+  if (!project) throw notFound();
+  removeProjectIcon(project.id);
+  return getProject(project.id)!;
 });
 
 // ── tâches et stories ──

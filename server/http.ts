@@ -6,6 +6,11 @@ export class HttpError extends Error {
   status: number;
   constructor(status: number, msg: string) { super(msg); this.status = status; }
 }
+/** Une réponse qui n'est pas du JSON (une image) : le serveur l'envoie telle quelle. */
+export class Raw {
+  type: string; data: Uint8Array; headers: Record<string, string>;
+  constructor(type: string, data: Uint8Array, headers: Record<string, string> = {}) { this.type = type; this.data = data; this.headers = headers; }
+}
 export const bad = (msg: string) => new HttpError(400, msg);
 export const notFound = () => new HttpError(404, 'Introuvable');
 

@@ -8,6 +8,7 @@ import { Empty, PageHeader, Panel, cx } from 'vibe-design';
 import type { ProjectSummary } from '@shared/types';
 import { useProjectActions, useProjects } from '@/lib/queries';
 import { SyncChip } from '@/components/SyncChip';
+import { DropHint, ProjectIcon, useIconDrop } from '@/components/ProjectIcon';
 
 export function Accueil() {
   const { data: projects } = useProjects();
@@ -104,10 +105,12 @@ function FilterToggle({ on, onClick, icon, label, count }: { on: boolean; onClic
 function ProjectCard({ p }: { p: ProjectSummary }) {
   const { update } = useProjectActions();
   const total = p.open + p.doing + p.done;
+  const drop = useIconDrop(p.id);
   return (
-    <Link to={`/p/${p.id}`} className="panel group flex flex-col gap-2 p-4 transition hover:border-hud/50">
+    <Link to={`/p/${p.id}`} {...drop.handlers} className="panel group relative flex flex-col gap-2 p-4 transition hover:border-hud/50">
+      <DropHint over={drop.over} />
       <div className="flex items-center gap-2">
-        <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.color }} />
+        <ProjectIcon project={p} size={26} />
         <span className="truncate font-display text-base font-semibold text-text group-hover:text-hud">{p.name}</span>
         <span className="ml-auto flex shrink-0 gap-1">
           {p.check > 0 && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[10px] text-warn">{p.check} pour toi</span>}
