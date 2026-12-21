@@ -31,6 +31,8 @@ const MIGRATIONS = [
      project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, type TEXT NOT NULL, data BLOB NOT NULL, at TEXT NOT NULL
    );
    CREATE TABLE site_icons (url TEXT PRIMARY KEY, type TEXT, data BLOB, fetched_at TEXT NOT NULL);`,
+  // l'icône d'un site devient son /icon.svg (plus le favicon) : on oublie les favicons gardés
+  `DELETE FROM site_icons;`,
 ];
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 for (let v = version; v < MIGRATIONS.length; v++) {

@@ -44,11 +44,10 @@ const fake = http.createServer((req, res) => {
       return send(200, { ask: { id: 'a1', status: 'working' }, url: null });
     }
     // un faux site, pour son icône
-    if (req.method === 'GET' && url.pathname === '/site/') {
-      res.writeHead(200, { 'content-type': 'text/html' });
-      return res.end('<html><head><link rel="apple-touch-icon" href="/site/apple.png"><link rel="icon" type="image/svg+xml" href="logo.svg?v=1"></head></html>');
-    }
-    if (req.method === 'GET' && url.pathname === '/site/logo.svg') { res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end(SITE_SVG); }
+    if (req.method === 'GET' && url.pathname === '/site/icon.svg') { res.writeHead(200, { 'content-type': 'image/svg+xml' }); return res.end(SITE_SVG); }
+    if (req.method === 'GET' && url.pathname === '/site/favicon.ico') { res.writeHead(200, { 'content-type': 'image/x-icon' }); return res.end(Buffer.from([0, 0, 1, 0, 1, 0])); }
+    // une appli sans icon.svg : sa page d'accueil répond à toutes les adresses
+    if (req.method === 'GET' && url.pathname.startsWith('/spa/')) { res.writeHead(200, { 'content-type': 'text/html' }); return res.end('<html><link rel="icon" href="/site/favicon.ico"></html>'); }
     send(404, {});
   });
 });
@@ -261,16 +260,16 @@ test('« Lancer » : le Chef de projet du QG reçoit le projet, une story ou une
   assert.equal(talks.length, 4);
 });
 
-test('l’icône d’un projet : celle de son site, une image glissée la remplace, la retirer rend celle du site', async () => {
-  const { iconLinks } = await import('../server/icons.ts');
-  assert.deepEqual(iconLinks(`<link rel="apple-touch-icon" href="/a.png"><link rel="icon" sizes="32x32" href="/f32.png">
-    <link rel="icon" href="/f.ico" sizes="48x48"><link rel=icon type="image/svg+xml" href='/logo.svg?v=vibe1'><link rel="mask-icon" href="/m.svg">`, 'https://x.fr/'),
-  ['https://x.fr/logo.svg?v=vibe1', 'https://x.fr/a.png', 'https://x.fr/f.ico', 'https://x.fr/f32.png']);
+test('l’icône d’un projet : l’icon.svg de son appli, une image glissée la remplace, la retirer rend l’icon.svg', async () => {
+  const { iconSvgUrl } = await import('../server/icons.ts');
+  assert.equal(iconSvgUrl('https://news.lefeyer.fr'), 'https://news.lefeyer.fr/icon.svg');
+  assert.equal(iconSvgUrl('https://x.fr/app?a=1#b'), 'https://x.fr/app/icon.svg');
+  assert.equal(iconSvgUrl('ftp://x.fr'), null);
 
   const icon = async (id: string) => await call('GET', `/api/projects/${id}/icon`) as { type: string; data: Uint8Array };
   await call('POST', '/api/projects', { name: 'Iconique', url: `${process.env.TODO_URL}/site/` });
   const site = await icon('iconique');
-  assert.equal(site.type, 'image/svg+xml', 'le favicon SVG passe avant l’icône iOS');
+  assert.equal(site.type, 'image/svg+xml', 'l’icon.svg de l’appli, pas son favicon');
   assert.equal(Buffer.from(site.data).toString(), SITE_SVG);
   assert.equal((await call('GET', '/api/projects/iconique') as { project: Project }).project.iconAt, null);
 
@@ -284,6 +283,9 @@ test('l’icône d’un projet : celle de son site, une image glissée la rempla
 
   assert.equal((await call('DELETE', '/api/projects/iconique/icon') as Project).iconAt, null);
   assert.equal((await icon('iconique')).type, 'image/svg+xml', 'retour à l’icône du site');
+
+  await call('POST', '/api/projects', { name: 'Sans icone', url: `${process.env.TODO_URL}/spa/` });
+  await assert.rejects(icon('sans-icone'), /Introuvable/, 'pas d’icon.svg (la page d’accueil à la place) : icône neutre, pas de favicon');
 
   await call('POST', '/api/projects', { name: 'Sans site' });
   await assert.rejects(icon('sans-site'), /Introuvable/, 'ni site ni image : l’interface montre l’icône neutre');

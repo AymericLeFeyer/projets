@@ -40,7 +40,7 @@ export function Projet() {
   );
 }
 
-/** Le nom du projet et son icône : on y glisse une image, ou on la choisit ; « Retirer l'image » rend l'icône du site. */
+/** Le nom du projet et son icône : on y glisse une image, ou on la choisit ; « Retirer l'image » rend l'icône de l'appli. */
 function ProjectTitle({ project }: { project: Project }) {
   const drop = useIconDrop(project.id);
   const { removeIcon } = useProjectActions();
@@ -59,7 +59,7 @@ function ProjectTitle({ project }: { project: Project }) {
         <h1 className="truncate text-2xl font-semibold text-text md:text-3xl">{project.name}</h1>
         {project.iconAt && (
           <button type="button" className="inline-flex w-fit items-center gap-1 text-[11px] text-muted hover:text-text" disabled={removeIcon.isPending}
-            onClick={() => removeIcon.mutate(project.id)} title={project.url ? 'Revenir à l’icône du site' : 'Revenir à l’icône neutre'}>
+            onClick={() => removeIcon.mutate(project.id)} title={project.url ? 'Revenir à l’icône de l’appli' : 'Revenir à l’icône neutre'}>
             <ImageOff size={11} /> Retirer l’image
           </button>
         )}

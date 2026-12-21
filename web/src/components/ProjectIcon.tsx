@@ -1,4 +1,4 @@
-// L'icône d'un projet : l'image glissée dessus, sinon celle de son site (son favicon), sinon une icône neutre à sa couleur.
+// L'icône d'un projet : l'image glissée dessus, sinon celle de son appli (son /icon.svg), sinon une icône neutre à sa couleur.
 // On y glisse une image (PNG, JPG ou SVG, 1 Mo au plus, recadrée en carré) pour remplacer l'icône.
 import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
 import { FolderKanban } from 'lucide-react';
@@ -10,7 +10,7 @@ import { useProjectActions } from '@/lib/queries';
 type IconProject = Pick<Project, 'id' | 'name' | 'color' | 'url' | 'iconAt'>;
 
 /** L'adresse de l'icône, qui change quand l'image ou le site change (le navigateur ne garde pas l'ancienne). */
-const iconSrc = (p: IconProject) => (p.iconAt || p.url) ? `/api/projects/${encodeURIComponent(p.id)}/icon?v=${encodeURIComponent(p.iconAt ?? p.url ?? '')}` : null;
+const iconSrc = (p: IconProject) => (p.iconAt || p.url) ? `/api/projects/${encodeURIComponent(p.id)}/icon?v=${encodeURIComponent(p.iconAt ?? `svg:${p.url}`)}` : null;
 
 export function ProjectIcon({ project, size = 28, className }: { project: IconProject; size?: number; className?: string }) {
   const src = iconSrc(project);

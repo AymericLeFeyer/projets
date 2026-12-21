@@ -1,4 +1,4 @@
-// Les icônes des projets : celle du site (son favicon, lu dans sa page d'accueil), ou l'image glissée par Aymeric.
+// Les icônes des projets : celle de l'appli (son /icon.svg, ex. https://news.lefeyer.fr/icon.svg), ou l'image glissée par Aymeric.
 // L'icône d'un site est gardée en base : relue au plus une fois par semaine, et une heure après un échec.
 import { getSiteIcon, setSiteIcon, type Icon } from './db.ts';
 import { ICON_MAX_BYTES, ICON_TYPES } from '../shared/types.ts';
@@ -6,25 +6,6 @@ import { ICON_MAX_BYTES, ICON_TYPES } from '../shared/types.ts';
 const FRESH_MS = 7 * 24 * 3600_000;
 const RETRY_MS = 3600_000;
 const TIMEOUT_MS = 5000;
-
-/** Les icônes déclarées par une page, de la meilleure à la moins bonne : SVG, puis la plus grande, puis l'icône iOS. */
-export function iconLinks(html: string, base: string): string[] {
-  const found: { href: string; score: number }[] = [];
-  for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {
-    const attr = (name: string) => new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag)?.slice(1).find((v) => v !== undefined);
-    const rel = (attr('rel') ?? '').toLowerCase().split(/\s+/);
-    const href = attr('href');
-    if (!href || rel.includes('mask-icon')) continue;
-    let url: string;
-    try { url = new URL(href.replace(/&amp;/g, '&'), base).href; } catch { continue; }
-    if (!/^https?:/.test(url)) continue;
-    const size = Math.max(0, ...(attr('sizes') ?? '').split(/\s+/).map((s) => Number(s.split('x')[0]) || 0));
-    const svg = /svg/i.test(attr('type') ?? '') || /\.svg(\?|#|$)/i.test(new URL(url).pathname);
-    if (rel.includes('icon')) found.push({ href: url, score: svg ? 10_000 : size || 16 });
-    else if (rel.includes('apple-touch-icon') || rel.includes('apple-touch-icon-precomposed')) found.push({ href: url, score: 150 });
-  }
-  return [...new Set(found.sort((a, b) => b.score - a.score).map((f) => f.href))];
-}
 
 /** Ce qu'est vraiment l'image, d'après ses premiers octets (le type annoncé par un serveur n'est pas toujours juste). */
 export function sniff(data: Uint8Array): string | null {
@@ -40,7 +21,7 @@ export function sniff(data: Uint8Array): string | null {
 }
 
 async function get(url: string): Promise<Response> {
-  const r = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'follow', headers: { 'user-agent': 'Projets (icône du site)' } });
+  const r = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), redirect: 'follow', headers: { 'user-agent': 'Projets (icone de l appli)' } });
   if (!r.ok) throw new Error(`${r.status}`);
   return r;
 }
@@ -55,19 +36,23 @@ async function image(url: string): Promise<Icon | null> {
   } catch { return null; }
 }
 
-/** Va chercher l'icône d'un site : celles que déclare sa page d'accueil, sinon /favicon.ico. */
-export async function fetchSiteIcon(site: string): Promise<Icon | null> {
-  let candidates: string[] = [];
+/** L'adresse de l'icône d'une appli : son icon.svg, à côté de sa page d'accueil. */
+export function iconSvgUrl(site: string): string | null {
   try {
-    const r = await get(site);
-    candidates = iconLinks(await r.text(), r.url || site);
-  } catch { /* page injoignable : on tente quand même /favicon.ico */ }
-  try { candidates.push(new URL('/favicon.ico', site).href); } catch { return null; }
-  for (const c of [...new Set(candidates)]) {
-    const icon = await image(c);
-    if (icon) return icon;
-  }
-  return null;
+    const u = new URL(site);
+    if (!/^https?:$/.test(u.protocol)) return null;
+    if (!u.pathname.endsWith('/')) u.pathname += '/';
+    u.search = ''; u.hash = '';
+    return new URL('icon.svg', u).href;
+  } catch { return null; }
+}
+
+/** Va chercher l'icon.svg d'une appli ; tout ce qui n'est pas un vrai SVG (page d'accueil renvoyée à la place, 404…) ne compte pas. */
+export async function fetchSiteIcon(site: string): Promise<Icon | null> {
+  const url = iconSvgUrl(site);
+  if (!url) return null;
+  const icon = await image(url);
+  return icon?.type === 'image/svg+xml' ? icon : null;
 }
 
 const pending = new Map<string, Promise<Icon | null>>();
