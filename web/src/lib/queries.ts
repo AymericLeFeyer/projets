@@ -8,6 +8,8 @@ export const useProjects = () => useQuery({ queryKey: ['projects'], queryFn: () 
 export const useProject = (id: string) =>
   useQuery({ queryKey: ['project', id], queryFn: () => api<{ project: Project; items: Item[] }>(`/api/projects/${encodeURIComponent(id)}`), refetchInterval: 60_000 });
 export const useOpenTasks = () => useQuery({ queryKey: ['items', 'open'], queryFn: () => api<Item[]>('/api/items?status=open&kind=tache'), refetchInterval: 60_000 });
+/** Tâches et stories ouvertes de tous les projets (la vue d'ensemble). */
+export const useOpenItems = () => useQuery({ queryKey: ['items', 'open', 'all'], queryFn: () => api<Item[]>('/api/items?status=open'), refetchInterval: 60_000 });
 export const useSync = () => useQuery({ queryKey: ['sync'], queryFn: () => api<SyncState>('/api/sync'), refetchInterval: 30_000 });
 
 function useRefresh() {

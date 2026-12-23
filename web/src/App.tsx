@@ -1,12 +1,13 @@
 // Le cadre de Vibe Design et les pages.
 import { useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
-import { FolderKanban, ListTodo } from 'lucide-react';
+import { FolderKanban, ListTodo, Rows3 } from 'lucide-react';
 import { AppShell, SidebarSection, StatusRow, type NavItem } from 'vibe-design';
 import { useProjects, useSync } from '@/lib/queries';
 import { Accueil } from '@/pages/Accueil';
 import { Projet } from '@/pages/Projet';
 import { AFaire } from '@/pages/AFaire';
+import { Ensemble } from '@/pages/Ensemble';
 
 export function App() {
   const { pathname } = useLocation();
@@ -15,6 +16,7 @@ export function App() {
   const { data: sync } = useSync();
   const nav: NavItem[] = [
     { to: '/', label: 'Projets', icon: FolderKanban, end: true },
+    { to: '/ensemble', label: 'Vue d’ensemble', icon: Rows3 },
     { to: '/a-faire', label: 'À faire', icon: ListTodo },
   ];
   const open = projects?.reduce((n, p) => n + p.open + p.doing, 0);
@@ -29,6 +31,7 @@ export function App() {
     <AppShell brand={{ name: 'Projets', tagline: 'les idées à dépiler', icon: '/icon.svg' }} nav={nav} sidebar={status}>
       <Routes>
         <Route path="/" element={<Accueil />} />
+        <Route path="/ensemble" element={<Ensemble />} />
         <Route path="/a-faire" element={<AFaire />} />
         <Route path="/p/:id" element={<Projet />} />
         <Route path="*" element={<Accueil />} />
