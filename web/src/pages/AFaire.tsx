@@ -13,7 +13,7 @@ export function AFaire() {
   const [params, setParams] = useSearchParams();
   if (!tasks || !projects) return <Empty>Chargement…</Empty>;
   const t = today();
-  const todo = tasks.filter((x) => x.status !== 'a_verifier' && x.status !== 'a_valider');
+  const todo = tasks.filter((x) => x.status !== 'a_verifier' && x.status !== 'a_valider' && x.status !== 'en_pause');
   const byProject = (id: string) => projects.find((p) => p.id === id);
   const byDate = (a: Item, b: Item) => (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || a.position - b.position;
   const late = todo.filter((x) => x.dueDate && x.dueDate < t).sort(byDate);

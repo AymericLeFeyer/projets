@@ -1,9 +1,9 @@
 // Le modèle, partagé entre le serveur et l'interface.
 
 /** Où en est une tâche ou une story. */
-export const STATUSES = ['a_faire', 'en_cours', 'a_verifier', 'a_valider', 'fait'] as const;
+export const STATUSES = ['a_faire', 'en_cours', 'a_verifier', 'a_valider', 'fait', 'en_pause'] as const;
 export type Status = (typeof STATUSES)[number];
-export const STATUS_LABEL: Record<Status, string> = { a_faire: 'À faire', en_cours: 'En cours', a_verifier: 'À vérifier', a_valider: 'À valider', fait: 'Fait' };
+export const STATUS_LABEL: Record<Status, string> = { a_faire: 'À faire', en_cours: 'En cours', a_verifier: 'À vérifier', a_valider: 'À valider', fait: 'Fait', en_pause: 'En pause' };
 /** Ce que veut dire chaque colonne. */
 export const STATUS_HINT: Record<Status, string> = {
   a_faire: 'Prêt à être pris',
@@ -11,6 +11,7 @@ export const STATUS_HINT: Record<Status, string> = {
   a_verifier: 'Pas fini : des questions pour Aymeric, ou à vérifier',
   a_valider: 'Fini par un agent : Aymeric regarde, puis confirme',
   fait: 'Terminé',
+  en_pause: 'Attend qu’Aymeric la reprenne : jamais lancée',
 };
 
 /** Un message sur une tâche : une question d'un agent, la réponse d'Aymeric. */

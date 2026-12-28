@@ -1,4 +1,4 @@
-// Le tableau d'un projet : 5 colonnes (à faire, en cours, à vérifier, à valider, fait).
+// Le tableau d'un projet : 5 colonnes (à faire, en cours, à vérifier, à valider, fait), plus « en pause » s'il y en a.
 // Chaque tâche a sa carte dans la colonne de son statut : les tâches d'une même story peuvent être à des étapes
 // différentes. Chaque story a sa couleur ; dans une colonne, ses tâches sont regroupées sous un seul rappel de la story
 // (un clic l'ouvre) et reliées par un trait de sa couleur, qu'on retrouve d'une colonne à l'autre. Une story n'a sa propre carte que tant qu'elle n'a
@@ -10,7 +10,7 @@ import { STATUSES, STATUS_HINT, STATUS_LABEL, type Item, type Status } from '@sh
 import { useItemActions } from '@/lib/queries';
 import { DateChip } from '@/components/items';
 
-const ACCENT: Record<Status, string> = { a_faire: 'var(--muted)', en_cours: 'var(--hud)', a_verifier: 'var(--warn)', a_valider: '#a78bfa', fait: 'var(--good)' };
+const ACCENT: Record<Status, string> = { a_faire: 'var(--muted)', en_cours: 'var(--hud)', a_verifier: 'var(--warn)', a_valider: '#a78bfa', fait: 'var(--good)', en_pause: 'var(--faint)' };
 const DONE_SHOWN = 12;
 /** La couleur de chaque story, dans l'ordre des stories du projet. */
 const STORY_COLORS = ['#5fd4ff', '#a78bfa', '#f472b6', '#fbbf24', '#34d399', '#fb923c', '#60a5fa', '#f87171'];
@@ -37,9 +37,12 @@ export function Board({ items, onOpen }: { items: Item[]; onOpen: (id: string) =
     if (it && it.status !== status) update.mutate({ id, status });
   };
 
+  // « En pause » n'a sa colonne que s'il y a une tâche en pause
+  const columns = STATUSES.filter((s) => s !== 'en_pause' || items.some((i) => i.status === 'en_pause'));
+
   return (
-    <div className="-mx-1 grid grid-cols-[repeat(5,minmax(14rem,1fr))] items-start gap-3 overflow-x-auto px-1 pb-2">
-      {STATUSES.map((s) => {
+    <div className="-mx-1 grid items-start gap-3 overflow-x-auto px-1 pb-2" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(14rem, 1fr))` }}>
+      {columns.map((s) => {
         // les tâches d'une même story restent groupées dans la colonne
         const col = cards.filter((i) => i.status === s).sort(s === 'fait'
           ? (a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? '')

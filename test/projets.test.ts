@@ -219,6 +219,63 @@ test('le statut d’une story suit ses tâches : à vérifier > en cours > toute
   assert.equal(await st(), 'a_faire', 'sans tâche : elle garde son statut');
 });
 
+test('en pause : ni à faire ni à vérifier, « Lancer » la refuse, la story ne la compte pas', async () => {
+  const project = await call('POST', '/api/projects', { name: 'Pause', color: '#888888' }) as Project;
+  const summary = async () => (await call('GET', '/api/projects') as ProjectSummary[]).find((p) => p.id === project.id)!;
+  const story = await call('POST', '/api/items', { projectId: project.id, title: 'Bonap', kind: 'story' }) as Item;
+  const a = await call('POST', '/api/items', { projectId: project.id, title: 'Vibe Design', parentId: story.id }) as Item;
+  const b = await call('POST', '/api/items', { projectId: project.id, title: 'PWA', parentId: story.id }) as Item;
+  const st = async () => ((await call('GET', `/api/items/${story.id}`)) as Item).status;
+  const paused = await call('PATCH', `/api/items/${a.id}`, { status: 'en_pause' }) as Item;
+  assert.equal(paused.status, 'en_pause');
+  let s = await summary();
+  assert.deepEqual([s.open, s.doing, s.check, s.verify, s.validate, s.done], [1, 0, 0, 0, 0, 0], 'la tâche en pause ne compte nulle part');
+  assert.equal(await st(), 'a_faire', 'la story suit la tâche qui reste');
+  await call('PATCH', `/api/items/${b.id}`, { status: 'fait' });
+  assert.equal(await st(), 'fait', 'une tâche en pause n’empêche pas la story d’être faite');
+  await call('PATCH', `/api/items/${b.id}`, { status: 'en_pause' });
+  assert.equal(await st(), 'en_pause', 'toutes en pause : la story aussi');
+  s = await summary();
+  assert.deepEqual([s.open, s.check], [0, 0]);
+  await assert.rejects(call('POST', '/api/launch', { projectId: project.id, itemId: a.id }), /à faire/);
+  await call('PATCH', `/api/items/${a.id}`, { status: 'a_faire' });
+  assert.equal(await st(), 'a_faire', 'Aymeric la reprend : la story repart');
+  assert.equal((await summary()).open, 1);
+});
+
+test('une tâche datée en pause reste en pause après la synchro Todo', async () => {
+  const t = await call('POST', '/api/items', { projectId: 'people', title: 'Datée en pause', dueDate: '2030-01-02' }) as Item;
+  await call('PATCH', `/api/items/${t.id}`, { status: 'en_pause' });
+  await pull();
+  const after = (await call('GET', `/api/items/${t.id}`)) as Item;
+  assert.equal(after.status, 'en_pause');
+  assert.ok(after.todoId, 'elle garde sa jumelle dans Todo');
+});
+
+test('migration : les tâches « Mise en pause par Aymeric » encore à faire passent en pause, les autres ne bougent pas', async () => {
+  const { MIGRATIONS } = await import('../server/db.ts');
+  const { DatabaseSync } = await import('node:sqlite');
+  const old = new DatabaseSync(':memory:');
+  for (const m of MIGRATIONS.slice(0, -1)) old.exec(m);
+  old.exec(`INSERT INTO projects (id, name, color, position, created_at) VALUES ('people', 'People', '#000', 1, 'x');
+    INSERT INTO items (id, project_id, kind, title, status, position, created_at, updated_at) VALUES
+      ('bonap1', 'people', 'tache', 'Vibe Design', 'a_faire', 1, 'x', 'x'),
+      ('bonap2', 'people', 'tache', 'PWA', 'a_faire', 2, 'x', 'x'),
+      ('autre', 'people', 'tache', 'Autre', 'a_faire', 3, 'x', 'x'),
+      ('finie', 'people', 'tache', 'Finie', 'fait', 4, 'x', 'x'),
+      ('story', 'people', 'story', 'Bonap', 'a_faire', 5, 'x', 'x');
+    INSERT INTO comments (id, item_id, author, text, at) VALUES
+      ('c1', 'bonap1', 'Chef de projet', 'Mise en pause par Aymeric le 24/12 : trop structurant', 'x'),
+      ('c2', 'bonap2', 'Chef de projet', 'Mise en pause par Aymeric', 'x'),
+      ('c3', 'autre', 'Aymeric', 'Pas de Mise en pause par Aymeric ici', 'x'),
+      ('c4', 'finie', 'Chef de projet', 'Mise en pause par Aymeric', 'x'),
+      ('c5', 'story', 'Chef de projet', 'Mise en pause par Aymeric', 'x');`);
+  old.exec(MIGRATIONS.at(-1)!);
+  const status = Object.fromEntries((old.prepare('SELECT id, status FROM items').all() as { id: string; status: string }[]).map((r) => [r.id, r.status]));
+  assert.deepEqual(status, { bonap1: 'en_pause', bonap2: 'en_pause', autre: 'a_faire', finie: 'fait', story: 'a_faire' });
+  old.close();
+});
+
 test('un projet en favori passe en tête de la liste, et y reste après une autre modification', async () => {
   const before = await call('GET', '/api/projects') as ProjectSummary[];
   const last = before.filter((p) => !p.archived).at(-1)!;

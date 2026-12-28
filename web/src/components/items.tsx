@@ -1,6 +1,6 @@
 // Les briques des tâches : ligne, saisie rapide, fiche.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, Check, CircleDot, CircleHelp, Layers, ListChecks, Plus, Rocket, Trash2, X } from 'lucide-react';
+import { CalendarDays, Check, CircleDot, CircleHelp, Layers, ListChecks, Pause, Plus, Rocket, Trash2, X } from 'lucide-react';
 import { Segmented, cx } from 'vibe-design';
 import { STATUSES, STATUS_HINT, STATUS_LABEL, type Item, type Project, type Status } from '@shared/types';
 import { useItemActions, useLaunch } from '@/lib/queries';
@@ -31,8 +31,8 @@ export function StatusBox({ item, onToggle }: { item: Item; onToggle: () => void
     <button type="button" onClick={(e) => { e.stopPropagation(); onToggle(); }} aria-label={done ? 'Rouvrir' : 'Marquer fait'}
       title={done ? 'Rouvrir' : 'Marquer fait'}
       className={cx('flex size-5 shrink-0 items-center justify-center rounded-md border transition',
-        done ? 'border-good bg-good/20 text-good' : item.status === 'en_cours' ? 'border-hud text-hud' : item.status === 'a_verifier' ? 'border-warn text-warn' : 'border-muted/60 text-transparent hover:border-hud hover:text-hud/60')}>
-      {done ? <Check size={13} strokeWidth={3} /> : item.status === 'en_cours' ? <CircleDot size={11} /> : item.status === 'a_verifier' ? <CircleHelp size={12} /> : <Check size={13} />}
+        done ? 'border-good bg-good/20 text-good' : item.status === 'en_cours' ? 'border-hud text-hud' : item.status === 'a_verifier' ? 'border-warn text-warn' : item.status === 'en_pause' ? 'border-faint text-faint' : 'border-muted/60 text-transparent hover:border-hud hover:text-hud/60')}>
+      {done ? <Check size={13} strokeWidth={3} /> : item.status === 'en_cours' ? <CircleDot size={11} /> : item.status === 'a_verifier' ? <CircleHelp size={12} /> : item.status === 'en_pause' ? <Pause size={11} /> : <Check size={13} />}
     </button>
   );
 }
@@ -55,11 +55,12 @@ export function TaskRow({ item, project, story, onOpen }: { item: Item; project?
       <div className="pt-0.5"><StatusBox item={item} onToggle={() => update.mutate({ id: item.id, status: done ? 'a_faire' : 'fait' })} /></div>
       <div className="min-w-0 flex-1">
         <div className={cx('text-sm leading-snug', done ? 'text-muted line-through' : 'text-text')}>{item.title}</div>
-        {(item.dueDate || project || story || item.description || item.status === 'en_cours' || item.status === 'a_verifier' || item.status === 'a_valider') && (
+        {(item.dueDate || project || story || item.description || item.status === 'en_cours' || item.status === 'a_verifier' || item.status === 'a_valider' || item.status === 'en_pause') && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
             {item.status === 'en_cours' && <span className="text-[11px] font-medium text-hud">En cours</span>}
             {item.status === 'a_verifier' && <span className="text-[11px] font-medium text-warn">À vérifier</span>}
             {item.status === 'a_valider' && <span className="text-[11px] font-medium text-[#a78bfa]">À valider</span>}
+            {item.status === 'en_pause' && <span className="text-[11px] font-medium text-faint">En pause</span>}
             {item.dueDate && <DateChip date={item.dueDate} done={done} />}
             {project && (
               <span className="inline-flex items-center gap-1 text-[11px] text-muted">
@@ -188,9 +189,12 @@ export function ItemSheet({ item, stories, tasks = [], onOpen, onClose }: { item
           className="min-h-40 w-full resize-y rounded-lg border border-line bg-panel-2 p-3 text-sm leading-relaxed text-text outline-none focus:border-hud/60" />
 
         <Field label="Où ça en est">
-          <Segmented<Status> label="Statut" value={item.status} onChange={(s) => patch({ status: s })}
-            options={STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
-          <span className="text-[11px] text-muted">{isStory && tasks.length ? 'Une story suit ses tâches : une à vérifier → à vérifier, une en cours → en cours, toutes faites → faite.' : STATUS_HINT[item.status]}</span>
+          {/* six statuts : sur mobile, ils défilent plutôt que de déborder */}
+          <div className="max-w-full overflow-x-auto">
+            <Segmented<Status> label="Statut" value={item.status} onChange={(s) => patch({ status: s })}
+              options={STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
+          </div>
+          <span className="text-[11px] text-muted">{isStory && tasks.length ? 'Une story suit ses tâches : une à vérifier → à vérifier, une en cours → en cours, toutes faites → faite. Les tâches en pause ne comptent pas ; toutes en pause → en pause.' : STATUS_HINT[item.status]}</span>
         </Field>
 
         {isStory && (

@@ -4,7 +4,8 @@ Gestionnaire de projets simple (pas une usine à gaz) : projets → stories → 
 
 ## Modèle (`shared/types.ts`)
 - `Project` : id = slug, nom, description, couleur, dossier (`~/Git/…`), dépôt, url, archivé, favori (en tête de liste). Préremplis par `server/seed.ts` au premier démarrage seulement.
-- `Item` : `kind` `tache` | `story`, `parentId` (story du même projet), titre, description, `status` `a_faire` | `en_cours` | `fait`, `dueDate`, `todoId`.
+- `Item` : `kind` `tache` | `story`, `parentId` (story du même projet), titre, description, `status` `a_faire` | `en_cours` | `a_verifier` | `a_valider` | `fait` | `en_pause`, `dueDate`, `todoId`.
+- `en_pause` : mise de côté par Aymeric, jamais lancée (ni « Lancer », ni le dépilage du QG) ; hors des compteurs « à faire » / « à vérifier » et de la page À faire ; ignorée par le statut de sa story (toutes en pause → story en pause). Aymeric la lève en la repassant « à faire ».
 
 ## Liaison Todo (`server/todo.ts`) — règle centrale
 - Sans date : la tâche reste ici. Avec une date : elle existe aussi dans Todo (`externalId` `projets:<id>`, tag = nom du projet, `link` vers `/p/<projet>?t=<id>`). Les stories ne vont jamais dans Todo.

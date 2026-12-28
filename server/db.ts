@@ -8,7 +8,7 @@ import type { Comment, Item, Kind, Project, ProjectSummary, Status } from '../sh
 export const db = new DatabaseSync(DB_FILE);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
-const MIGRATIONS = [
+export const MIGRATIONS = [
   `CREATE TABLE projects (
      id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', color TEXT NOT NULL,
      folder TEXT, repo TEXT, url TEXT, archived INTEGER NOT NULL DEFAULT 0, position REAL NOT NULL, created_at TEXT NOT NULL
@@ -33,6 +33,9 @@ const MIGRATIONS = [
    CREATE TABLE site_icons (url TEXT PRIMARY KEY, type TEXT, data BLOB, fetched_at TEXT NOT NULL);`,
   // l'icône d'un site devient son /icon.svg (plus le favicon) : on oublie les favicons gardés
   `DELETE FROM site_icons;`,
+  // le statut « en pause » : les tâches mises en pause à la main (le 24/12, Bonap) le prennent
+  `UPDATE items SET status = 'en_pause' WHERE kind = 'tache' AND status = 'a_faire'
+     AND EXISTS (SELECT 1 FROM comments c WHERE c.item_id = items.id AND c.text LIKE 'Mise en pause par Aymeric%');`,
 ];
 const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 for (let v = version; v < MIGRATIONS.length; v++) {
@@ -163,10 +166,12 @@ const getRow = (id: string) => db.prepare('SELECT * FROM items WHERE id = ?').ge
 /**
  * Le statut d'une story suit ses tâches : une à vérifier → à vérifier (c'est ce qui attend Aymeric) ; sinon une en cours →
  * en cours ; toutes finies → à valider s'il en reste une à valider, faite sinon ; sinon à faire. Une story sans tâche garde
- * le statut qu'on lui donne.
+ * le statut qu'on lui donne. Les tâches en pause ne comptent pas ; toutes en pause → la story est en pause.
  */
-export function storyStatus(tasks: Status[]): Status | null {
-  if (!tasks.length) return null;
+export function storyStatus(all: Status[]): Status | null {
+  if (!all.length) return null;
+  const tasks = all.filter((s) => s !== 'en_pause');
+  if (!tasks.length) return 'en_pause';
   if (tasks.includes('a_verifier')) return 'a_verifier';
   if (tasks.includes('en_cours')) return 'en_cours';
   if (tasks.every((s) => s === 'fait' || s === 'a_valider')) return tasks.includes('a_valider') ? 'a_valider' : 'fait';

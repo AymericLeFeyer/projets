@@ -13,7 +13,7 @@ import { ProjectIcon } from '@/components/ProjectIcon';
 import { SyncChip } from '@/components/SyncChip';
 import { waitsForMe } from '@/components/Board';
 
-const ACCENT: Record<Status, string> = { a_faire: 'var(--muted)', en_cours: 'var(--hud)', a_verifier: 'var(--warn)', a_valider: '#a78bfa', fait: 'var(--good)' };
+const ACCENT: Record<Status, string> = { a_faire: 'var(--muted)', en_cours: 'var(--hud)', a_verifier: 'var(--warn)', a_valider: '#a78bfa', fait: 'var(--good)', en_pause: 'var(--faint)' };
 
 export function Ensemble() {
   const { data: projects } = useProjects();
@@ -23,10 +23,11 @@ export function Ensemble() {
   if (!projects || !items) return <Empty>Chargement…</Empty>;
 
   const tasks = items.filter((i) => i.kind === 'tache');
-  // « À valider » ne sert plus qu'aux anciennes tâches : la colonne n'apparaît que s'il en reste
-  const columns = STATUSES.filter((s) => s !== 'fait' && (s !== 'a_valider' || tasks.some((t) => t.status === 'a_valider')));
+  // « À valider » ne sert plus qu'aux anciennes tâches, « En pause » qu'aux tâches mises de côté : leur colonne n'apparaît que s'il y en a
+  const columns = STATUSES.filter((s) => s !== 'fait' && ((s !== 'a_valider' && s !== 'en_pause') || tasks.some((t) => t.status === s)));
   const live = projects.filter((p) => !p.archived);
   const lanes = live.map((p) => ({ p, tasks: tasks.filter((t) => t.projectId === p.id), stories: items.filter((i) => i.kind === 'story' && i.projectId === p.id) }));
+  const paused = tasks.filter((t) => t.status === 'en_pause').length;
   const busy = lanes.filter((l) => l.tasks.length), idle = lanes.filter((l) => !l.tasks.length);
   const current = items.find((i) => i.id === params.get('t'));
   const open = (id: string | null) => setParams(id ? { t: id } : {}, { replace: true });
@@ -36,7 +37,7 @@ export function Ensemble() {
     <div className="flex flex-col gap-4">
       <PageHeader kicker="Projets" title="Vue d’ensemble" right={<SyncChip />} />
       <p className="-mt-2 text-xs text-muted">
-        <b className="num text-text">{tasks.length}</b> tâches ouvertes dans <b className="num text-text">{busy.length}</b> projets. Les tâches terminées sont cachées.
+        <b className="num text-text">{tasks.filter((t) => t.status !== 'en_pause').length}</b> tâches ouvertes{paused ? <> (et <b className="num text-text">{paused}</b> en pause)</> : null} dans <b className="num text-text">{busy.length}</b> projets. Les tâches terminées sont cachées.
       </p>
 
       <div className="-mx-1 overflow-x-auto px-1 pb-2">
