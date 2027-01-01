@@ -1,5 +1,5 @@
 // Les briques des tâches : ligne, saisie rapide, fiche.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CalendarDays, Check, CircleDot, CircleHelp, Layers, ListChecks, Pause, Plus, Rocket, Trash2, X } from 'lucide-react';
 import { Segmented, cx } from 'vibe-design';
 import { STATUSES, STATUS_HINT, STATUS_LABEL, type Item, type Project, type Status } from '@shared/types';
@@ -170,11 +170,23 @@ export function ItemSheet({ item, stories, tasks = [], onOpen, onClose }: { item
   });
   const isStory = item.kind === 'story';
   const dates = quickDates();
+  // Le titre s'affiche en entier : le champ grandit avec son texte (et sa largeur), jamais coupé ni écrasé.
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = titleRef.current;
+    if (!el) return;
+    const fit = () => { el.style.height = 'auto'; el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`; };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [title]);
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-[2px]" onClick={close}>
-      <aside className="flex h-full w-full max-w-lg flex-col gap-4 overflow-y-auto border-l border-line bg-bg p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}
+      <aside className="flex h-full w-full max-w-lg flex-col gap-4 overflow-y-auto border-l border-line bg-bg p-5 shadow-2xl *:shrink-0" onClick={(e) => e.stopPropagation()}
         role="dialog" aria-label={isStory ? 'Story' : 'Tâche'}>
+        {/* *:shrink-0 : une story aux nombreuses tâches fait défiler la fiche au lieu d'écraser le titre */}
         <div className="flex items-center gap-2">
           <span className="label !text-hud/80">{isStory ? <><Layers size={11} className="mr-1 inline" />Story</> : <><ListChecks size={11} className="mr-1 inline" />Tâche</>}</span>
           {item.todoId && <span className="rounded-full border border-hud/40 px-2 py-0.5 text-[10px] text-hud">dans Todo</span>}
@@ -182,8 +194,8 @@ export function ItemSheet({ item, stories, tasks = [], onOpen, onClose }: { item
           <button type="button" className={cx(item.status === 'fait' && 'ml-auto', 'text-muted hover:text-text')} onClick={close} aria-label="Fermer"><X size={18} /></button>
         </div>
 
-        <textarea value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveText} rows={2} aria-label="Titre" maxLength={300}
-          className="w-full resize-none bg-transparent font-display text-xl leading-snug text-text outline-none" />
+        <textarea ref={titleRef} value={title} onChange={(e) => setTitle(e.target.value)} onBlur={saveText} rows={1} aria-label="Titre" maxLength={300}
+          className="w-full resize-none overflow-hidden break-words bg-transparent font-display text-xl leading-snug text-text outline-none" />
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} onBlur={saveText} rows={8} aria-label="Description"
           placeholder="Description : le contexte, ce qu’il faut faire, ce qui compte pour que ce soit fini…"
           className="min-h-40 w-full resize-y rounded-lg border border-line bg-panel-2 p-3 text-sm leading-relaxed text-text outline-none focus:border-hud/60" />
