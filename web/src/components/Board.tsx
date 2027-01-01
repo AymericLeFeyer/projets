@@ -1,4 +1,4 @@
-// Le tableau d'un projet : 5 colonnes (à faire, en cours, à vérifier, à valider, fait), plus « en pause » s'il y en a.
+// Le tableau d'un projet : 4 colonnes (à faire, en cours, à vérifier, fait), plus « à valider » et « en pause » s'il y en a.
 // Chaque tâche a sa carte dans la colonne de son statut : les tâches d'une même story peuvent être à des étapes
 // différentes. Chaque story a sa couleur ; dans une colonne, ses tâches sont regroupées sous un seul rappel de la story
 // (un clic l'ouvre) et reliées par un trait de sa couleur, qu'on retrouve d'une colonne à l'autre. Une story n'a sa propre carte que tant qu'elle n'a
@@ -37,11 +37,12 @@ export function Board({ items, onOpen }: { items: Item[]; onOpen: (id: string) =
     if (it && it.status !== status) update.mutate({ id, status });
   };
 
-  // « En pause » n'a sa colonne que s'il y a une tâche en pause
-  const columns = STATUSES.filter((s) => s !== 'en_pause' || items.some((i) => i.status === 'en_pause'));
+  // « À valider » ne sert plus qu'aux anciennes tâches, « En pause » qu'aux tâches mises de côté : leur colonne n'apparaît
+  // que s'il y en a (comme la vue d'ensemble). Sinon, sur un écran de 1280 px, « En pause », la dernière, sortait de l'écran.
+  const columns = STATUSES.filter((s) => (s !== 'a_valider' && s !== 'en_pause') || items.some((i) => i.status === s));
 
   return (
-    <div className="-mx-1 grid items-start gap-3 overflow-x-auto px-1 pb-2" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(14rem, 1fr))` }}>
+    <div className="-mx-1 grid items-start gap-3 overflow-x-auto px-1 pb-2" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(11.5rem, 1fr))` }}>
       {columns.map((s) => {
         // les tâches d'une même story restent groupées dans la colonne
         const col = cards.filter((i) => i.status === s).sort(s === 'fait'
