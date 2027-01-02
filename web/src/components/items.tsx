@@ -201,10 +201,13 @@ export function ItemSheet({ item, stories, tasks = [], onOpen, onClose }: { item
           className="min-h-40 w-full resize-y rounded-lg border border-line bg-panel-2 p-3 text-sm leading-relaxed text-text outline-none focus:border-hud/60" />
 
         <Field label="Où ça en est">
-          {/* six statuts : sur mobile, ils défilent plutôt que de déborder */}
+          {/* six statuts : sur mobile, ils défilent plutôt que de déborder ; la marge de fin (w-max + pr-3) garde
+              « En pause », le dernier, décollé du bord droit une fois défilé */}
           <div className="max-w-full overflow-x-auto">
-            <Segmented<Status> label="Statut" value={item.status} onChange={(s) => patch({ status: s })}
-              options={STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
+            <div className="w-max pr-3">
+              <Segmented<Status> label="Statut" value={item.status} onChange={(s) => patch({ status: s })}
+                options={STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))} />
+            </div>
           </div>
           <span className="text-[11px] text-muted">{isStory && tasks.length ? 'Une story suit ses tâches : une à vérifier → à vérifier, une en cours → en cours, toutes faites → faite. Les tâches en pause ne comptent pas ; toutes en pause → en pause.' : STATUS_HINT[item.status]}</span>
         </Field>
